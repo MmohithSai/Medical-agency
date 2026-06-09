@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ProductDTO, BatchDTO, DamageEntryInput } from '@shared/dto'
 import { DAMAGE_REASONS, type DamageReason } from '@shared/enums'
 import { Modal } from '../../components/ui/Modal'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 import { call } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 import { formatINR } from '@shared/money'
@@ -105,17 +106,14 @@ export function DamageModal({ open, presetBatch, presetReason, presetNotes, onCl
       <div className="grid grid-cols-2 gap-4">
         <label className="block col-span-2">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Product</span>
-          <select className="input" value={productId} onChange={(e) => setProductId(e.target.value)} disabled={!!presetBatch}>
-            <option value="">Select product…</option>
-            {products.map((p) => <option key={p.id} value={p.id}>{p.productName} · {p.productCode}</option>)}
-          </select>
+          <SearchableSelect value={productId} onChange={setProductId} disabled={!!presetBatch} placeholder="Select product…" ariaLabel="Product"
+            options={products.map((p) => ({ value: p.id, label: p.productName, hint: p.productCode }))} />
         </label>
         <label className="block col-span-2">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Batch</span>
-          <select className="input" value={batchId} onChange={(e) => { setBatchId(e.target.value); setQuantity(1) }} disabled={!!presetBatch || !productId}>
-            <option value="">{productId ? 'Select batch…' : 'Choose a product first'}</option>
-            {batches.map((b) => <option key={b.id} value={b.id}>{b.batchNumber} · exp {fmtDate(b.expiryDate)} · {b.quantity} in stock</option>)}
-          </select>
+          <SearchableSelect value={batchId} onChange={(v) => { setBatchId(v); setQuantity(1) }} disabled={!!presetBatch || !productId}
+            placeholder={productId ? 'Select batch…' : 'Choose a product first'} ariaLabel="Batch"
+            options={batches.map((b) => ({ value: b.id, label: b.batchNumber, hint: `exp ${fmtDate(b.expiryDate)} · ${b.quantity} in stock` }))} />
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Reason</span>

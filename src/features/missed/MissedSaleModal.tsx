@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ProductDTO, CustomerDTO, MissedSaleInput } from '@shared/dto'
 import { MISSED_SALE_REASONS, type MissedSaleReason } from '@shared/enums'
 import { Modal } from '../../components/ui/Modal'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 import { call } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 
@@ -96,10 +97,8 @@ export function MissedSaleModal({ open, onClose, onDone }: Props) {
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Link catalogue product (optional)</span>
-          <select className="input" value={productId} onChange={(e) => pickProduct(e.target.value)}>
-            <option value="">Not in catalogue</option>
-            {products.map((p) => <option key={p.id} value={p.id}>{p.productName} · {p.productCode}</option>)}
-          </select>
+          <SearchableSelect value={productId} onChange={pickProduct} placeholder="Not in catalogue" ariaLabel="Catalogue product"
+            options={[{ value: '', label: 'Not in catalogue' }, ...products.map((p) => ({ value: p.id, label: p.productName, hint: p.productCode }))]} />
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Quantity asked</span>
@@ -107,10 +106,9 @@ export function MissedSaleModal({ open, onClose, onDone }: Props) {
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Customer (optional)</span>
-          <select className="input" value={customerId} onChange={(e) => { setCustomerId(e.target.value); const c = customers.find((x) => x.id === e.target.value); if (c) setCustomerName(c.name) }}>
-            <option value="">Free-text / walk-in</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <SearchableSelect value={customerId} placeholder="Free-text / walk-in" ariaLabel="Customer"
+            options={[{ value: '', label: 'Free-text / walk-in' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
+            onChange={(v) => { setCustomerId(v); const c = customers.find((x) => x.id === v); if (c) setCustomerName(c.name) }} />
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Customer name</span>

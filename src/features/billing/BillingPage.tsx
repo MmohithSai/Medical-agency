@@ -7,6 +7,7 @@ import { call, ApiError } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 import { Page } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 import { H1CaptureModal } from '../h1/H1CaptureModal'
 
 interface Line { productId: string; quantity: number; sellingPrice: number; discountPercent: number }
@@ -109,10 +110,8 @@ export function BillingPage() {
           <div className="card p-4">
             <label className="block max-w-sm">
               <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Customer *</span>
-              <select className="input" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-                <option value="">Select customer…</option>
-                {customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.customerType}</option>)}
-              </select>
+              <SearchableSelect value={customerId} onChange={setCustomerId} placeholder="Select customer…" ariaLabel="Customer"
+                options={customers.map((c) => ({ value: c.id, label: c.name, hint: c.customerType }))} />
             </label>
           </div>
 
@@ -130,9 +129,7 @@ export function BillingPage() {
                   return (
                     <tr key={i}>
                       <td className="td" style={{ minWidth: 220 }}>
-                        <select className="input h-9" value={l.productId} onChange={(e) => { const np = productById.get(e.target.value); updateLine(i, { productId: e.target.value, sellingPrice: np?.sellingPrice ?? l.sellingPrice }) }}>
-                          {products.map((pr) => <option key={pr.id} value={pr.id}>{pr.productName}</option>)}
-                        </select>
+                        <SearchableSelect size="sm" value={l.productId} ariaLabel="Product" options={products.map((pr) => ({ value: pr.id, label: pr.productName }))} onChange={(v) => { const np = productById.get(v); updateLine(i, { productId: v, sellingPrice: np?.sellingPrice ?? l.sellingPrice }) }} />
                       </td>
                       <td className="td text-right text-[13px]">{p ? `${p.currentStock}` : '—'}</td>
                       <td className="td text-right"><input className="input h-9 w-20 text-right" type="number" min={1} value={l.quantity} onChange={(e) => updateLine(i, { quantity: Number(e.target.value) })} /></td>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CustomerDTO, InvoiceDTO, ComplaintInput } from '@shared/dto'
 import { COMPLAINT_TYPES, type ComplaintType } from '@shared/enums'
 import { Modal } from '../../components/ui/Modal'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 import { call } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 
@@ -72,10 +73,9 @@ export function ComplaintModal({ open, onClose, onDone }: Props) {
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Customer</span>
-          <select className="input" value={customerId} onChange={(e) => { setCustomerId(e.target.value); const c = customers.find((x) => x.id === e.target.value); if (c) setCustomerName(c.name) }}>
-            <option value="">Free-text / none</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <SearchableSelect value={customerId} placeholder="Free-text / none" ariaLabel="Customer"
+            options={[{ value: '', label: 'Free-text / none' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
+            onChange={(v) => { setCustomerId(v); const c = customers.find((x) => x.id === v); if (c) setCustomerName(c.name) }} />
         </label>
         <label className="block col-span-2">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Customer name (if not in list)</span>
@@ -83,10 +83,8 @@ export function ComplaintModal({ open, onClose, onDone }: Props) {
         </label>
         <label className="block col-span-2">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Related invoice (optional)</span>
-          <select className="input" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
-            <option value="">None</option>
-            {invoices.map((i) => <option key={i.id} value={i.id}>{i.invoiceNumber} · {i.customerName}</option>)}
-          </select>
+          <SearchableSelect value={invoiceId} onChange={setInvoiceId} placeholder="None" ariaLabel="Related invoice"
+            options={[{ value: '', label: 'None' }, ...invoices.map((i) => ({ value: i.id, label: i.invoiceNumber, hint: i.customerName }))]} />
         </label>
         <label className="block col-span-2">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Description</span>

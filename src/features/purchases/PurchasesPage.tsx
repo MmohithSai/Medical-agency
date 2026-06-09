@@ -7,6 +7,7 @@ import { Page } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { Modal } from '../../components/ui/Modal'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 
 interface Line { productId: string; batchNumber: string; quantity: number; purchasePrice: number; expiryDate: string; manufacturingDate: string }
 
@@ -97,10 +98,8 @@ export function PurchasesPage() {
         footer={<><div className="mr-auto text-[14px] font-medium">Total: {formatINR(total)}</div><button className="btn btn-secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</button><button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save purchase'}</button></>}>
         <div className="grid grid-cols-2 gap-4 mb-4">
           <label><span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Supplier *</span>
-            <select className="input" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">Select…</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
-            </select>
+            <SearchableSelect value={supplierId} onChange={setSupplierId} placeholder="Select…"
+              options={suppliers.map((s) => ({ value: s.id, label: s.supplierName }))} ariaLabel="Supplier" />
           </label>
           <label><span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Reference / bill no.</span><input className="input" value={refNo} onChange={(e) => setRefNo(e.target.value)} /></label>
         </div>
@@ -114,7 +113,7 @@ export function PurchasesPage() {
             {lines.length === 0 && <tr><td className="td text-[var(--color-mute)] py-6 text-center" colSpan={7}>No lines. Click “Add line”.</td></tr>}
             {lines.map((l, i) => (
               <tr key={i}>
-                <td className="td"><select className="input h-9" value={l.productId} onChange={(e) => { const np = productById.get(e.target.value); upd(i, { productId: e.target.value, purchasePrice: np?.purchasePrice ?? l.purchasePrice }) }}>{products.map((p) => <option key={p.id} value={p.id}>{p.productName}</option>)}</select></td>
+                <td className="td"><SearchableSelect size="sm" value={l.productId} ariaLabel="Product" options={products.map((p) => ({ value: p.id, label: p.productName }))} onChange={(v) => { const np = productById.get(v); upd(i, { productId: v, purchasePrice: np?.purchasePrice ?? l.purchasePrice }) }} /></td>
                 <td className="td"><input className="input h-9 w-28" value={l.batchNumber} onChange={(e) => upd(i, { batchNumber: e.target.value })} /></td>
                 <td className="td text-right"><input className="input h-9 w-16 text-right" type="number" min={1} value={l.quantity} onChange={(e) => upd(i, { quantity: Number(e.target.value) })} /></td>
                 <td className="td text-right"><input className="input h-9 w-20 text-right" type="number" min={0} step="0.01" value={l.purchasePrice} onChange={(e) => upd(i, { purchasePrice: Number(e.target.value) })} /></td>

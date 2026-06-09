@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { CustomerDTO, InvoiceDTO, HomeDeliveryInput } from '@shared/dto'
 import { Modal } from '../../components/ui/Modal'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 import { call } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 
@@ -78,17 +79,13 @@ export function DeliveryModal({ open, onClose, onDone }: Props) {
       <div className="grid grid-cols-2 gap-4">
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Link invoice (optional)</span>
-          <select className="input" value={invoiceId} onChange={(e) => pickInvoice(e.target.value)}>
-            <option value="">No invoice — standalone</option>
-            {invoices.map((i) => <option key={i.id} value={i.id}>{i.invoiceNumber} · {i.customerName}</option>)}
-          </select>
+          <SearchableSelect value={invoiceId} onChange={pickInvoice} placeholder="No invoice — standalone" ariaLabel="Link invoice"
+            options={[{ value: '', label: 'No invoice — standalone' }, ...invoices.map((i) => ({ value: i.id, label: i.invoiceNumber, hint: i.customerName }))]} />
         </label>
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Customer (optional)</span>
-          <select className="input" value={customerId} onChange={(e) => pickCustomer(e.target.value)}>
-            <option value="">Free-text recipient</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <SearchableSelect value={customerId} onChange={pickCustomer} placeholder="Free-text recipient" ariaLabel="Customer"
+            options={[{ value: '', label: 'Free-text recipient' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]} />
         </label>
         <label className="block col-span-2">
           <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Recipient name</span>

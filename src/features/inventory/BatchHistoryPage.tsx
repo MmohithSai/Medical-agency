@@ -6,6 +6,7 @@ import { useToast } from '../../lib/toast'
 import { Page } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { Modal } from '../../components/ui/Modal'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-IN') : '—')
 
@@ -88,10 +89,8 @@ export function BatchHistoryPage() {
     }>
       <div className="card mb-4 p-3 grid grid-cols-4 gap-3">
         <label className="block"><span className="block text-[11px] text-[var(--color-mute)] mb-1">Product</span>
-          <select className="input h-9" value={productId} onChange={(e) => setProductId(e.target.value)}>
-            <option value="">All products</option>
-            {products.map((p) => <option key={p.id} value={p.id}>{p.productName}</option>)}
-          </select>
+          <SearchableSelect size="sm" value={productId} onChange={setProductId} placeholder="All products" ariaLabel="Product"
+            options={[{ value: '', label: 'All products' }, ...products.map((p) => ({ value: p.id, label: p.productName }))]} />
         </label>
         <label className="block"><span className="block text-[11px] text-[var(--color-mute)] mb-1">Search batch</span>
           <input className="input h-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Batch / product / code" />

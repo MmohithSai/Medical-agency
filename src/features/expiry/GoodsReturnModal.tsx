@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { BatchDTO, SupplierDTO, GoodsReturnInput } from '@shared/dto'
 import { GOODS_RETURN_TYPES, type GoodsReturnType } from '@shared/enums'
 import { Modal } from '../../components/ui/Modal'
+import { SearchableSelect } from '../../components/ui/SearchableSelect'
 import { call } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 import { formatINR } from '@shared/money'
@@ -85,10 +86,8 @@ export function GoodsReturnModal({ open, batch, suppliers, onClose, onDone }: Pr
         {type === 'RETURN_TO_SUPPLIER' && (
           <label className="block col-span-2">
             <span className="block text-[12px] font-medium text-[var(--color-body)] mb-1">Supplier</span>
-            <select className="input" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">Select supplier…</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
-            </select>
+            <SearchableSelect value={supplierId} onChange={setSupplierId} placeholder="Select supplier…" ariaLabel="Supplier"
+              options={suppliers.map((s) => ({ value: s.id, label: s.supplierName }))} />
           </label>
         )}
         <label className="block col-span-2">
