@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { InvoiceDTO, SettingsDTO } from '@shared/dto'
 import { saleService } from './saleService'
 import { settingsService } from './settingsService'
+import { buyerBlock } from '../lib/invoiceBuyerBlock'
 import { formatINR, amountInWords, round2 } from '@shared/money'
 
 const esc = (s: string): string =>
@@ -91,7 +92,7 @@ function buildHtml(inv: InvoiceDTO, s: SettingsDTO): string {
     </div>
 
     <div class="meta">
-      <div class="box"><b>Bill To</b><br>${esc(inv.customerName)}</div>
+      <div class="box"><b>Bill To</b><br>${buyerBlock(inv)}</div>
       <div class="box"><b>Supply</b><br>${inv.isInterState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}</div>
     </div>
 

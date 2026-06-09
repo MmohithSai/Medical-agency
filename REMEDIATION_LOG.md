@@ -53,7 +53,19 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/c2-c3-restore-atomic-allowlist`.
 
 ### C4 — Invoice PDF buyer fields  ·  branch `fix/c4-invoice-pdf-buyer-fields`
-- Status: ☐ Not started.
+- **Goal:** the printed/saved invoice must carry Rule-46 buyer fields (address, GSTIN, drug-license, state code, phone), not just the customer name.
+- **Fix implemented (additive, no schema change — buyer data already exists on `Customer`):**
+  1. `shared/dto.ts`: added `customerAddress / customerGstNumber / customerDrugLicenseNumber / customerStateCode / customerPhone` to `InvoiceDTO`.
+  2. `saleService.toInvoiceDTO()`: populates them from the already-joined `inv.customer`. `planToPreviewDTO()` now takes the loaded customer and fills the same fields (empty for walk-in).
+  3. New pure helper `electron/lib/invoiceBuyerBlock.ts` (`buyerBlock`) renders the Bill-To block, skipping absent optional fields and HTML-escaping all values. `invoicePdf.ts` uses it.
+- **Tests added:** `tests/invoiceBuyerBlock.test.ts` (3 cases: all fields rendered, walk-in skips empty labels, HTML-escaping/injection guard).
+- **Invariants preserved:** No DB/schema change; GST split logic untouched; the buyer block is presentation-only.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 32/32 (3 new)
+  - `npm run selftest` → ✅ ALL PASSED
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/c4-invoice-pdf-buyer-fields`.
 
 ### H1 — Date-range normalization  ·  branch `fix/h1-date-range-normalization`
 - Status: ☐ Not started.

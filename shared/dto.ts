@@ -699,6 +699,12 @@ export interface InvoiceDTO {
   date: string
   customerId: string
   customerName: string
+  // Buyer (Bill To) details for a Rule-46-complete GST/pharma invoice PDF.
+  customerAddress: string
+  customerGstNumber: string
+  customerDrugLicenseNumber: string
+  customerStateCode: string
+  customerPhone: string
   isInterState: boolean
   subtotal: number
   discount: number

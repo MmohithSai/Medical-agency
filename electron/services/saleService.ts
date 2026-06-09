@@ -150,9 +150,18 @@ async function planSale(client: Client, input: SaleInput): Promise<SalePlan> {
   }
 }
 
+interface PreviewCustomer {
+  name: string
+  address: string
+  gstNumber: string
+  drugLicenseNumber: string
+  stateCode: string
+  phone: string
+}
+
 function planToPreviewDTO(
   plan: SalePlan,
-  customerName: string,
+  customer: PreviewCustomer | null,
   paymentMode: PaymentMode,
   amountReceived: number
 ): InvoiceDTO {
@@ -183,7 +192,12 @@ function planToPreviewDTO(
     invoiceNumber: '(preview)',
     date: new Date().toISOString(),
     customerId: plan.customerId,
-    customerName,
+    customerName: customer?.name ?? '',
+    customerAddress: customer?.address ?? '',
+    customerGstNumber: customer?.gstNumber ?? '',
+    customerDrugLicenseNumber: customer?.drugLicenseNumber ?? '',
+    customerStateCode: customer?.stateCode ?? '',
+    customerPhone: customer?.phone ?? '',
     isInterState: plan.isInterState,
     subtotal: plan.subtotal,
     discount: round2(plan.lines.reduce((s, l) => s + l.discount, 0)),
@@ -220,6 +234,11 @@ function toInvoiceDTO(inv: InvoiceWithRels): InvoiceDTO {
     date: inv.date.toISOString(),
     customerId: inv.customerId,
     customerName: inv.customer.name,
+    customerAddress: inv.customer.address,
+    customerGstNumber: inv.customer.gstNumber,
+    customerDrugLicenseNumber: inv.customer.drugLicenseNumber,
+    customerStateCode: inv.customer.stateCode,
+    customerPhone: inv.customer.phone,
     isInterState: inv.isInterState,
     subtotal: inv.subtotal,
     discount: inv.discount,
@@ -267,7 +286,7 @@ export const saleService = {
     const data = saleInputSchema.parse(input)
     const plan = await planSale(prisma, data)
     const customer = await prisma.customer.findUnique({ where: { id: plan.customerId } })
-    return planToPreviewDTO(plan, customer?.name ?? '', data.paymentMode, data.amountReceived)
+    return planToPreviewDTO(plan, customer, data.paymentMode, data.amountReceived)
   },
 
   /**
