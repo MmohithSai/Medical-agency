@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { runMigrations } from './db/migrator'
 import { getPrisma, disconnectPrisma } from './db/client'
@@ -10,6 +10,7 @@ import { seedIfEmpty } from './services/devSeed'
 import { registerHandlers } from './ipc/handlers'
 import { registerIpcBridge } from './ipc/registry'
 import { isSelfTestUserDataIsolated } from './lib/selftestGuard'
+import { BOOTSTRAP_FAILURE_TITLE, bootstrapFailureMessage } from './lib/bootstrapFailure'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -99,7 +100,16 @@ app.whenReady().then(async () => {
   try {
     await bootstrap()
   } catch (err) {
+    // H3: bootstrap failure is fatal. Do NOT open the normal renderer against a half-initialised
+    // app (broken migrations/DB could corrupt data). Surface a clear message and quit.
     console.error('[main] bootstrap failed:', err)
+    if (process.env.MEDAGENCY_SELFTEST === '1') {
+      app.exit(1)
+      return
+    }
+    dialog.showErrorBox(BOOTSTRAP_FAILURE_TITLE, bootstrapFailureMessage(err))
+    app.quit()
+    return
   }
   createWindow()
 

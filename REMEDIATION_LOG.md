@@ -111,7 +111,18 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/h2-rbac-session-revalidation`.
 
 ### H3 — Fatal bootstrap  ·  branch `fix/h3-fatal-bootstrap`
-- Status: ☐ Not started.
+- **Goal:** a failed bootstrap (migrations/DB/settings/reconcile/IPC) must not open the normal renderer against a half-initialised app.
+- **Fix implemented:**
+  1. New pure helper `electron/lib/bootstrapFailure.ts` (`BOOTSTRAP_FAILURE_TITLE`, `bootstrapFailureMessage`) — operator-facing message (includes the error detail, reassures data is unchanged, suggests restart/restore).
+  2. `main.ts`: on `bootstrap()` throw, no longer falls through to `createWindow()`. Instead shows `dialog.showErrorBox(...)` and `app.quit()`. In selftest mode it `app.exit(1)` (no dialog).
+- **Tests added:** `tests/bootstrapFailure.test.ts` (3 cases: title, message includes detail + reassurance, non-Error throwables). The fatal control-flow itself is an Electron-lifecycle guard; the success path remains proven by the full selftest booting normally.
+- **Invariants preserved:** success path unchanged; no DB/business-rule impact.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 48/48 (3 new)
+  - `npm run selftest` → ✅ ALL PASSED (success path still boots)
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/h3-fatal-bootstrap`.
 
 ### H6 — PDF window hardening  ·  branch `fix/h6-pdf-window-hardening`
 - Status: ☐ Not started.
