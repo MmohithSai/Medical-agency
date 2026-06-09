@@ -5,6 +5,7 @@ import type { InvoiceDTO, SettingsDTO } from '@shared/dto'
 import { saleService } from './saleService'
 import { settingsService } from './settingsService'
 import { buyerBlock } from '../lib/invoiceBuyerBlock'
+import { HARDENED_PRINT_WEBPREFERENCES, hardenPrintWindow } from '../lib/printWindow'
 import { formatINR, amountInWords, round2 } from '@shared/money'
 
 const esc = (s: string): string =>
@@ -126,7 +127,8 @@ export async function generateInvoicePdf(id: string): Promise<{ path: string }> 
   const settings = await settingsService.get()
   const html = buildHtml(inv, settings)
 
-  const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
+  const win = new BrowserWindow({ show: false, webPreferences: { ...HARDENED_PRINT_WEBPREFERENCES } })
+  hardenPrintWindow(win)
   try {
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
     const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' })

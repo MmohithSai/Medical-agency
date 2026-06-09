@@ -5,6 +5,7 @@ import type { RegisterExportRequest, SettingsDTO } from '@shared/dto'
 import { settingsService } from './settingsService'
 import { registerExportSchema } from './validation'
 import { csvCell } from '../lib/csv'
+import { HARDENED_PRINT_WEBPREFERENCES, hardenPrintWindow } from '../lib/printWindow'
 
 const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -96,7 +97,8 @@ function buildHtml(req: RegisterExportRequest, s: SettingsDTO): string {
 async function writePdf(req: RegisterExportRequest, path: string): Promise<void> {
   const settings = await settingsService.get()
   const html = buildHtml(req, settings)
-  const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
+  const win = new BrowserWindow({ show: false, webPreferences: { ...HARDENED_PRINT_WEBPREFERENCES } })
+  hardenPrintWindow(win)
   try {
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
     const pdf = await win.webContents.printToPDF({

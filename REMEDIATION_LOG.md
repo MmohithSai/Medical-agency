@@ -125,7 +125,18 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/h3-fatal-bootstrap`.
 
 ### H6 — PDF window hardening  ·  branch `fix/h6-pdf-window-hardening`
-- Status: ☐ Not started.
+- **Goal:** the hidden BrowserWindows used to render invoice PDFs and register/report exports must be hardened consistently with the main window and must block navigation/new windows.
+- **Fix implemented:**
+  1. New `electron/lib/printWindow.ts`: `HARDENED_PRINT_WEBPREFERENCES` (offscreen + `sandbox:true`, `nodeIntegration:false`, `contextIsolation:true`) and `hardenPrintWindow(win)` (deny `setWindowOpenHandler` + `will-navigate` preventDefault). Uses a type-only Electron import so it stays unit-testable.
+  2. `invoicePdf.ts` and `registerExportService.ts` now create the window with the hardened prefs and call `hardenPrintWindow(win)` (replacing `webPreferences: { offscreen: true }`).
+- **Tests added:** `tests/printWindow.test.ts` (2 cases: locked-down prefs object; deny window.open + preventDefault on navigation via a mock win).
+- **Invariants preserved:** windows still load only locally-generated `data:` URLs; PDF/CSV output unchanged.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 50/50 (2 new)
+  - `npm run selftest` → ✅ ALL PASSED (CSV + PDF render fine through hardened windows)
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/h6-pdf-window-hardening`. **All Tier-1 + Tier-2 blockers complete.**
 
 ### H4 — Purchase reversal guard (patch release)  ·  branch `fix/h4-purchase-reversal-guard`
-- Status: ☐ Deferred to first patch.
+- Status: ☐ Deferred to first patch (Tier 3). PARTIALLY VALID in review — no stock-integrity break (non-negative enforced, `currentStock` always recomputed from batches); residual issue is reversal provenance + `purchasePrice` overwrite on append. Planned fix: block deleting a purchase that appended to an already-used batch when later outbound movements exist; stop overwriting `purchasePrice` on append.
