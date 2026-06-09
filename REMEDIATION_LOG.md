@@ -1,0 +1,61 @@
+# Remediation Log
+
+Task tracking + execution updates for the production-readiness remediation.
+Process per blocker: dedicated branch → smallest safe fix → automated tests → typecheck/test/selftest/build → update logs. No unrelated fixes combined. No architecture redesign. FEFO / audit / GST / RBAC / schema preserved.
+
+Verification commands:
+- `npm run typecheck`
+- `npm test` (vitest, `tests/**/*.test.ts`)
+- `npm run selftest` (builds + runs in-Electron invariant suite)
+- `npm run build` (typecheck + electron-vite build + electron-builder NSIS)
+
+---
+
+## Phase 1 — Audit Validation
+- ☑ Independent verification of every finding → `AUDIT_REVIEW.md`.
+- Result: 0 false positives; H4 downgraded to PARTIALLY VALID (no stock-integrity break).
+
+## Phase 2 — Release Blockers
+- ☑ Critical + High findings ranked into 3 tiers with effort → `RELEASE_BLOCKERS.md`.
+
+## Phase 3 — Remediation
+
+### C1 — Self-test isolation  ·  branch `fix/c1-selftest-isolation`
+- **Goal:** `npm run selftest` must never touch the live profile DB and must never delete append-only rows on a real install.
+- **Fix implemented (smallest safe change, no behavior change to the suite itself):**
+  1. New pure helper `electron/lib/selftestGuard.ts` → `isSelfTestUserDataIsolated(expected, actual)` (path-only, unit-testable).
+  2. `scripts/selftest.mjs`: creates a disposable temp dir (`mkdtempSync`), launches Electron with `--user-data-dir=<temp>` (redirects `app.getPath('userData')`) **and** `MEDAGENCY_SELFTEST_USERDATA=<temp>`, then deletes the temp dir afterwards. The live profile DB is never used.
+  3. `electron/main.ts`: on `MEDAGENCY_SELFTEST=1`, refuses (logs + `app.exit(2)`) unless the active `userData` matches the disposable env path — blocks any accidental live-DB run *before* `bootstrap()` touches the DB.
+  4. `electron/services/selftest.ts`: defense-in-depth — `runSelfTest()` aborts immediately (no mutations) if userData isn't the disposable one.
+- **Tests added:** `tests/selftestGuard.test.ts` (5 cases: same path, path normalization, divergent live path, missing env, missing actual).
+- **Invariants preserved:** No change to FEFO/audit/GST/RBAC/schema. The suite logic is untouched; only *where* it runs is isolated.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 15/15 (10 existing + 5 new)
+  - `npm run selftest` → ✅ ALL PASSED (132 checks) against a disposable temp userData
+  - `npm run build` → ✅ NSIS installer built (`release/Medical Agency-Setup-1.0.0.exe`)
+- **Status:** ☑ Done — committed on `fix/c1-selftest-isolation`.
+
+### C2 + C3 — Atomic restore + ZIP allowlist  ·  branch `fix/c2-c3-restore-atomic-allowlist`
+- Status: ☐ Not started.
+
+### C4 — Invoice PDF buyer fields  ·  branch `fix/c4-invoice-pdf-buyer-fields`
+- Status: ☐ Not started.
+
+### H1 — Date-range normalization  ·  branch `fix/h1-date-range-normalization`
+- Status: ☐ Not started.
+
+### H5 — CSV injection  ·  branch `fix/h5-csv-injection`
+- Status: ☐ Not started.
+
+### H2 — RBAC session revalidation  ·  branch `fix/h2-rbac-session-revalidation`
+- Status: ☐ Not started.
+
+### H3 — Fatal bootstrap  ·  branch `fix/h3-fatal-bootstrap`
+- Status: ☐ Not started.
+
+### H6 — PDF window hardening  ·  branch `fix/h6-pdf-window-hardening`
+- Status: ☐ Not started.
+
+### H4 — Purchase reversal guard (patch release)  ·  branch `fix/h4-purchase-reversal-guard`
+- Status: ☐ Deferred to first patch.

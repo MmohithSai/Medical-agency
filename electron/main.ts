@@ -9,6 +9,7 @@ import { backupService } from './services/backupService'
 import { seedIfEmpty } from './services/devSeed'
 import { registerHandlers } from './ipc/handlers'
 import { registerIpcBridge } from './ipc/registry'
+import { isSelfTestUserDataIsolated } from './lib/selftestGuard'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -81,6 +82,20 @@ async function bootstrap(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // C1: the self-test mutates/deletes rows (incl. append-only audit/statutory rows) during
+  // cleanup, so it must NEVER run against the operator's live profile database. Refuse to
+  // proceed unless launched with a disposable, test-only userData (see scripts/selftest.mjs).
+  if (process.env.MEDAGENCY_SELFTEST === '1') {
+    if (!isSelfTestUserDataIsolated(process.env.MEDAGENCY_SELFTEST_USERDATA, app.getPath('userData'))) {
+      console.error(
+        '[selftest] REFUSED: the self-test must run against a disposable userData, never the live ' +
+          `database. Run it via "npm run selftest" (active userData: ${app.getPath('userData')}).`
+      )
+      app.exit(2)
+      return
+    }
+  }
+
   try {
     await bootstrap()
   } catch (err) {

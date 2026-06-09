@@ -31,6 +31,7 @@ import { purchaseService } from './purchaseService'
 import { isChannelAllowed } from '@shared/permissions'
 import { recomputeProductStock, reconcileStock } from './stockCore'
 import { getAttachmentsDir } from '../db/paths'
+import { isSelfTestUserDataIsolated } from '../lib/selftestGuard'
 import { round2 } from '@shared/money'
 import bcrypt from 'bcryptjs'
 
@@ -750,6 +751,14 @@ async function runM16E2E(): Promise<boolean> {
 
 export async function runSelfTest(): Promise<void> {
  try {
+  // C1 defense-in-depth: this suite creates AND deletes rows (including append-only audit/
+  // statutory rows) during cleanup. Never let it run unless the active userData is the
+  // disposable, test-only directory — otherwise it would corrupt a live install.
+  if (!isSelfTestUserDataIsolated(process.env.MEDAGENCY_SELFTEST_USERDATA, app.getPath('userData'))) {
+    log('[selftest] ABORTED — refusing to run against a non-disposable userData (live-DB protection)')
+    flushLog()
+    return
+  }
   const prisma = getPrisma()
   let ok = true
 
