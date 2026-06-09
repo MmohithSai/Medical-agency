@@ -1,0 +1,40 @@
+appId: com.medicalagency.app
+productName: Medical Agency
+copyright: Copyright © 2026
+
+directories:
+  output: release
+  buildResources: build
+
+# Bundled main/preload/renderer output + production node_modules (better-sqlite3, prisma runtime…).
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+
+# Native module must be unpacked from the asar (read-only) so it can be dlopen'd.
+asarUnpack:
+  - '**/node_modules/better-sqlite3/**'
+  - '**/*.node'
+
+# Ship the SQL migration files; the app applies pending ones at runtime (no Prisma CLI needed).
+extraResources:
+  - from: prisma/migrations
+    to: prisma/migrations
+
+# We pre-fetch the matching prebuilt better-sqlite3 binary ourselves (scripts/rebuild-native.mjs);
+# don't let electron-builder try to recompile it (this machine has no C++ toolchain).
+npmRebuild: false
+
+win:
+  target:
+    - nsis
+  artifactName: ${productName}-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Medical Agency

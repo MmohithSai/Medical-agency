@@ -1,0 +1,553 @@
+// Medical Agency — Prisma 7 schema (Rust-free / queryCompiler + driverAdapters).
+// SQLite has no native enums or Decimal-with-adapter guarantees, so:
+//   - "enum" fields are String with documented allowed values (see /shared/enums.ts).
+//   - money is Float (REAL) and ALWAYS rounded via the money helper to 2 dp.
+//   - quantities are Int.
+// IDs are UUID strings; every table has createdAt/updatedAt for future cloud sync.
+
+generator client {
+  provider        = "prisma-client"
+  previewFeatures = ["queryCompiler", "driverAdapters"]
+  output          = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  role         String   @default("WORKER") // ADMIN | WORKER (M16 RBAC). First-run bootstrap creates an ADMIN.
+  mustChangePassword Boolean @default(true)
+  isActive     Boolean  @default(true) // disabled users cannot sign in (never hard-deleted)
+  lastLoginAt  DateTime? // stamped on each successful login
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Settings {
+  id                 String   @id @default("singleton")
+  agencyName         String   @default("")
+  gstNumber          String   @default("")
+  drugLicenseNumber  String   @default("")
+  address            String   @default("")
+  phone              String   @default("")
+  email              String   @default("")
+  stateCode          String   @default("") // 2-digit GST state code, used for intra/inter-state
+  logoPath           String   @default("")
+  invoicePrefix      String   @default("INV-")
+  invoiceNumberStart Int      @default(1)
+  invoiceNextNumber  Int      @default(1) // gapless counter, advanced inside the sale txn
+  lowStockDefault    Int      @default(10)
+  backupKeepCount    Int      @default(14)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Product {
+  id               String  @id @default(uuid())
+  productCode      String  @unique
+  productName      String
+  genericName      String  @default("")
+  brandName        String  @default("")
+  category         String  @default("")
+  hsnCode          String  @default("")
+  gstRatePercent   Float   @default(12) // 5 / 12 / 18 typical for pharma
+  unitType         String  @default("STRIP") // STRIP | BOX | BOTTLE | PIECE
+  purchasePrice    Float   @default(0)
+  sellingPrice     Float   @default(0)
+  mrp              Float   @default(0)
+  currentStock     Int     @default(0) // CACHE ONLY — recomputed from SUM(batch.quantity)
+  minimumStockLevel Int    @default(0)
+  notes            String  @default("")
+  isActive         Boolean @default(true) // soft-deactivate instead of delete
+
+  // Drug schedule flags (a drug may carry more than one). isScheduleH1 triggers the H1 register at billing.
+  isScheduleH      Boolean @default(false)
+  isScheduleH1     Boolean @default(false)
+  isScheduleX      Boolean @default(false)
+  // Cold-chain: links a product to fridge storage + temperature-excursion impact.
+  requiresColdChain Boolean @default(false)
+  storageMinTempC  Float?
+  storageMaxTempC  Float?
+
+  batches      Batch[]
+  invoiceLines InvoiceLineItem[]
+  purchaseLines PurchaseLineItem[]
+  auditLogs    InventoryAuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productName])
+  @@index([category])
+  @@index([isActive])
+}
+
+model Batch {
+  id                String   @id @default(uuid())
+  productId         String
+  batchNumber       String
+  quantity          Int      @default(0) // remaining quantity (SOURCE OF TRUTH)
+  manufacturingDate DateTime?
+  expiryDate        DateTime
+  purchasePrice     Float    @default(0)
+
+  product      Product           @relation(fields: [productId], references: [id])
+  invoiceLines InvoiceLineItem[]
+  purchaseLines PurchaseLineItem[]
+  auditLogs    InventoryAuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, batchNumber])
+  @@index([productId])
+  @@index([expiryDate])
+}
+
+model Supplier {
+  id            String   @id @default(uuid())
+  supplierName  String
+  contactPerson String   @default("")
+  phone         String   @default("")
+  email         String   @default("")
+  gstNumber     String   @default("")
+  address       String   @default("")
+  isActive      Boolean  @default(true)
+
+  purchases Purchase[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([supplierName])
+}
+
+model Customer {
+  id                 String   @id @default(uuid())
+  name               String
+  customerType       String   @default("PHARMACY") // PHARMACY | HOSPITAL | CLINIC | INDIVIDUAL
+  phone              String   @default("")
+  email              String   @default("")
+  gstNumber          String   @default("")
+  drugLicenseNumber  String   @default("")
+  address            String   @default("")
+  stateCode          String   @default("") // for intra/inter-state GST
+  outstandingBalance Float    @default(0)
+  isActive           Boolean  @default(true)
+
+  invoices Invoice[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([customerType])
+}
+
+model Purchase {
+  id          String   @id @default(uuid())
+  supplierId  String
+  date        DateTime @default(now())
+  referenceNo String   @default("")
+  totalAmount Float    @default(0)
+  notes       String   @default("")
+  status      String   @default("ACTIVE") // ACTIVE | DELETED
+
+  supplier  Supplier           @relation(fields: [supplierId], references: [id])
+  lineItems PurchaseLineItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([supplierId])
+  @@index([date])
+}
+
+model PurchaseLineItem {
+  id                String    @id @default(uuid())
+  purchaseId        String
+  productId         String
+  batchId           String?
+  batchNumber       String
+  quantity          Int
+  purchasePrice     Float
+  expiryDate        DateTime
+  manufacturingDate DateTime?
+  lineTotal         Float     @default(0)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+  batch    Batch?   @relation(fields: [batchId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+model Invoice {
+  id            String   @id @default(uuid())
+  invoiceNumber String   @unique
+  date          DateTime @default(now())
+  customerId    String
+  isInterState  Boolean  @default(false)
+
+  subtotal     Float @default(0) // sum of taxable values (after line discount)
+  discount     Float @default(0) // invoice-level discount (already reflected per line)
+  taxableTotal Float @default(0)
+  cgstTotal    Float @default(0)
+  sgstTotal    Float @default(0)
+  igstTotal    Float @default(0)
+  taxTotal     Float @default(0)
+  roundOff     Float @default(0)
+  grandTotal   Float @default(0)
+
+  // Payment capture (feeds the daily cash register). Money is Float rupees, rounded via money helper.
+  paymentMode    String @default("CASH") // CASH | UPI | BANK | CREDIT | MIXED
+  amountReceived Float  @default(0) // amount paid now; (grandTotal - amountReceived) is the credit portion
+
+  status      String    @default("ACTIVE") // ACTIVE | CANCELLED
+  cancelledAt DateTime?
+  notes       String    @default("")
+
+  // V2 e-invoicing hooks — leave nullable, do not populate in V1
+  irn    String?
+  qrCode String?
+
+  customer  Customer          @relation(fields: [customerId], references: [id])
+  lineItems InvoiceLineItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([date])
+  @@index([status])
+}
+
+model InvoiceLineItem {
+  id             String @id @default(uuid())
+  invoiceId      String
+  productId      String
+  batchId        String
+  batchNumber    String // snapshot for the printed invoice
+  expiryDate     DateTime
+  productName    String // snapshot
+  hsnCode        String
+  unitType       String @default("STRIP")
+  quantity       Int
+  mrp            Float
+  sellingPrice   Float
+  discountPercent Float @default(0) // per-line discount % entered at billing
+  discount       Float  @default(0) // resolved rupee discount = qty*price*discountPercent/100
+  gstRatePercent Float
+  taxableValue   Float
+  cgst           Float  @default(0)
+  sgst           Float  @default(0)
+  igst           Float  @default(0)
+  lineTax        Float
+  lineTotal      Float
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+  batch   Batch   @relation(fields: [batchId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([productId])
+  @@index([batchId])
+}
+
+// Schedule H1 register (Drugs & Cosmetics Rules, Schedule H1). APPEND-ONLY, retained >=3 years.
+// Corrections are NEW rows referencing the original via correctsEntryId; rows are never edited/deleted.
+model H1RegisterEntry {
+  id               String   @id @default(uuid())
+  invoiceId        String
+  invoiceLineId    String? // the specific sale line; null for correction rows
+  productId        String
+  drugNameSnapshot String
+  quantity         Int
+
+  supplyDate       DateTime // = invoice date
+
+  patientName      String
+  patientAddress   String   @default("")
+  patientPhone     String   @default("")
+
+  prescriberName    String
+  prescriberAddress String  @default("")
+  prescriberRegNo   String  @default("")
+  prescriberPhone   String  @default("")
+
+  prescriptionImagePath String? // relative path under userData/attachments
+
+  createdBy        String // userId who recorded the supply (never unattributed)
+  isCorrection     Boolean  @default(false)
+  correctsEntryId  String? // points at the original entry this row corrects/voids
+  note             String   @default("")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([invoiceId])
+  @@index([supplyDate])
+  @@index([patientName])
+  @@index([prescriberName])
+  @@index([productId])
+}
+
+// Expiry / goods-return register (M10). The STOCK MOVEMENT is append-only (never delete a row,
+// never alter type/batch/quantity); only the credit-note follow-up fields are filled in later.
+// Stock removal writes an EXPIRY_RETURN audit row in the same transaction.
+model GoodsReturn {
+  id                  String   @id @default(uuid())
+  type                String // RETURN_TO_SUPPLIER | DESTROYED | WRITE_OFF
+  supplierId          String?
+  batchId             String
+  productId           String
+  productNameSnapshot String
+  batchNumber         String
+  quantity            Int
+  expirySnapshot      DateTime
+  reason              String   @default("")
+  actionTaken         String   @default("")
+  costValue           Float    @default(0) // quantity * batch.purchasePrice — the loss basis
+
+  // Credit-note follow-up (CBIC Circular 72/46/2018-GST) — filled in later for supplier returns.
+  creditNoteRef     String    @default("")
+  creditNoteDate    DateTime?
+  creditNoteAmount  Float?
+  itcReversedAmount Float?
+  creditNoteStatus  String    @default("NONE") // NONE | AWAITING | RECEIVED
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type])
+  @@index([supplierId])
+  @@index([productId])
+  @@index([createdAt])
+  @@index([creditNoteStatus])
+}
+
+// Cold-chain refrigerator unit (M11). Default range 2-8°C.
+model FridgeUnit {
+  id        String   @id @default(uuid())
+  name      String
+  minTempC  Float    @default(2)
+  maxTempC  Float    @default(8)
+  isActive  Boolean  @default(true)
+
+  logs FridgeTempLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Twice-daily (AM/PM) temperature reading. APPEND-ONLY; corrections are new rows.
+model FridgeTempLog {
+  id              String   @id @default(uuid())
+  fridgeUnitId    String
+  date            DateTime // the calendar day of the reading (local midnight)
+  slot            String // AM | PM
+  currentTempC    Float
+  minTempC        Float // lowest observed since last check
+  maxTempC        Float // highest observed since last check
+  allowedMinC     Float // unit's configured range at time of reading (snapshot)
+  allowedMaxC     Float
+  withinRange     Boolean // computed: readings inside the allowed band
+  excursionAction String   @default("") // required when out of range
+  recordedBy      String
+
+  isCorrection    Boolean  @default(false)
+  correctsEntryId String?
+
+  fridgeUnit FridgeUnit @relation(fields: [fridgeUnitId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fridgeUnitId])
+  @@index([date])
+}
+
+// Damage register (M12). APPEND-ONLY stock write-off — one DAMAGE_WRITEOFF audit row per entry.
+model DamageEntry {
+  id                  String   @id @default(uuid())
+  batchId             String
+  productId           String
+  productNameSnapshot String
+  batchNumber         String
+  quantity            Int
+  expirySnapshot      DateTime
+  reason              String // BROKEN | STRIP_CUT | TEMP_EXCURSION | OTHER
+  notes               String   @default("")
+  costValue           Float    @default(0) // quantity * batch.purchasePrice — the shrinkage basis
+  photoPath           String   @default("") // optional damage photo (attachments/damage/uuid.ext)
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId])
+  @@index([batchId])
+  @@index([reason])
+  @@index([createdAt])
+}
+
+// Expense ledger (M13). Operational/financial record — editable CRUD (not append-only).
+// Money is Float rupees + round2 (decision P2-1). Every row stamps createdBy.
+model Expense {
+  id          String   @id @default(uuid())
+  date        DateTime @default(now())
+  category    String   // RENT | ELECTRICITY | SALARY | DELIVERY | INTERNET | MISC
+  description String   @default("")
+  amount      Float    @default(0)
+  paymentMode String   @default("CASH") // CASH | UPI | BANK (cash expenses feed the daily cash register)
+  isRecurring Boolean  @default(false)
+  notes       String   @default("")
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([category])
+  @@index([paymentMode])
+}
+
+// Daily cash register (M13). ONE row per calendar day (unique date). Cash sales + cash expenses are
+// auto-derived (live while OPEN, snapshotted at close). Closing locks the row; reopening appends a
+// stamped correction line to `notes` (append-only correction trail) and reverts to OPEN.
+model CashRegisterDay {
+  id                String   @id @default(uuid())
+  date              DateTime @unique // local-midnight of the day
+  openingCash       Float    @default(0)
+  cashSalesTotal    Float    @default(0) // auto: cash received on CASH invoices that day (snapshot at close)
+  cashExpensesTotal Float    @default(0) // auto: CASH expenses that day (snapshot at close)
+  otherInflow       Float    @default(0) // manual cash in (e.g. owner top-up)
+  otherOutflow      Float    @default(0) // manual cash out (e.g. bank deposit)
+  expectedClosing   Float    @default(0) // opening + cashSales - cashExpenses + otherIn - otherOut
+  actualClosing     Float    @default(0) // physically counted
+  variance          Float    @default(0) // actual - expected
+  notes             String   @default("")
+  status            String   @default("OPEN") // OPEN | CLOSED
+  closedAt          DateTime?
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([status])
+}
+
+// Home delivery (M14). Operational tracking; optionally linked to an invoice. Editable.
+model HomeDelivery {
+  id             String    @id @default(uuid())
+  invoiceId      String? // optional link to the sale being delivered
+  invoiceNumber  String    @default("") // snapshot
+  customerId     String?
+  customerName   String // snapshot, or free text for a standalone delivery
+  address        String
+  phone          String    @default("")
+  deliveryPerson String    @default("")
+  charge         Float     @default(0) // delivery charge (Float rupees, round2)
+  status         String    @default("PENDING") // PENDING | DISPATCHED | DELIVERED | FAILED
+  dispatchedAt   DateTime?
+  deliveredAt    DateTime?
+  failedReason   String    @default("")
+  proofPath      String    @default("") // attachments/delivery/<uuid.ext>
+  notes          String    @default("")
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([customerId])
+  @@index([invoiceId])
+  @@index([createdAt])
+}
+
+// Complaint register (M14). Customer/invoice-linked issue tracking. Editable.
+model Complaint {
+  id            String    @id @default(uuid())
+  type          String // PRODUCT_QUALITY | SERVICE | BILLING | DELIVERY | OTHER
+  customerId    String?
+  customerName  String    @default("")
+  invoiceId     String?
+  invoiceNumber String    @default("")
+  description   String
+  status        String    @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  resolution    String    @default("")
+  resolvedAt    DateTime?
+  handledBy     String    @default("")
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([type])
+  @@index([customerId])
+  @@index([createdAt])
+}
+
+// Missed sales (M14). Demand we couldn't fulfil — feeds purchase suggestions. Editable.
+model MissedSale {
+  id           String   @id @default(uuid())
+  date         DateTime @default(now())
+  productText  String // free-text product name as asked at the counter
+  strength     String   @default("")
+  quantity     Int      @default(1)
+  productId    String? // optional link to a catalogue product
+  customerName String   @default("")
+  customerId   String?
+  reason       String   @default("OUT_OF_STOCK") // OUT_OF_STOCK | NOT_STOCKED | EXPIRED | OTHER
+  status       String   @default("OPEN") // OPEN | ORDERED | FULFILLED | DROPPED
+  notes        String   @default("")
+
+  createdBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([status])
+  @@index([productId])
+}
+
+// Append-only. Never UPDATE or DELETE rows here.
+model InventoryAuditLog {
+  id            String   @id @default(uuid())
+  date          DateTime @default(now())
+  productId     String
+  batchId       String?
+  action        String // PURCHASE_ADDED | SALE_CREATED | SALE_CANCELLED | PURCHASE_DELETED | MANUAL_ADJUSTMENT | RECONCILE
+  quantityDelta Int
+  referenceId   String   @default("") // invoice/purchase id
+  referenceType String   @default("") // INVOICE | PURCHASE | MANUAL
+  note          String   @default("")
+
+  product Product @relation(fields: [productId], references: [id])
+  batch   Batch?  @relation(fields: [batchId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+  @@index([action])
+  @@index([date])
+}

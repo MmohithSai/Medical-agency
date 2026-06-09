@@ -1,0 +1,26 @@
+node_modules/
+out/
+dist/
+release/
+installer/
+*.log
+npm-debug.log*
+
+# Prisma generated client (rust-free) — regenerated via `prisma generate`
+src/generated/
+
+# Local dev database & migrations workspace
+prisma/dev.db
+prisma/dev.db-journal
+
+# Local dev database at project root (Prisma CLI target: DATABASE_URL=file:./dev.db)
+/dev.db
+/dev.db-journal
+/dev.db-wal
+/dev.db-shm
+
+# Env (kept simple for V1; do not commit real secrets)
+.env.local
+
+.DS_Store
+Thumbs.db
