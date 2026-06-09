@@ -81,7 +81,19 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/h1-date-range-normalization`. **All Tier-1 (must-fix) blockers complete.**
 
 ### H5 — CSV injection  ·  branch `fix/h5-csv-injection`
-- Status: ☐ Not started.
+- **Goal:** exported CSV cells must not execute as spreadsheet formulas when opened in Excel/Sheets.
+- **Fix implemented:**
+  1. New pure `electron/lib/csv.ts` `csvCell()` — neutralizes string cells whose first char is `= + - @ \t \r` by prefixing `'` (Excel hides the quote; literal text still shows), then applies RFC-4180 quoting. `number`-typed cells emit as plain numbers (never formulas), so numeric columns stay numeric.
+  2. `registerExportService.ts` now imports `csvCell` from the shared lib (removed the local quote-only version).
+- **Decision:** followed OWASP (neutralize all dangerous leading chars incl. `-`) rather than a leading-`-` heuristic, since `-2+3+cmd` is a valid payload that looks numeric. Negative monetary values passed as formatted strings get the transparent `'` prefix.
+- **Tests added:** `tests/csv.test.ts` (8 cases: `=`/`+`/`@`/`-` payloads, classic `=cmd|…!A0`, RFC-4180 quoting, safe text, numbers/empty).
+- **Invariants preserved:** export-only presentation change; no data model impact.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 45/45 (8 new)
+  - `npm run selftest` → ✅ ALL PASSED
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/h5-csv-injection`.
 
 ### H2 — RBAC session revalidation  ·  branch `fix/h2-rbac-session-revalidation`
 - Status: ☐ Not started.

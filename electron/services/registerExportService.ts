@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { RegisterExportRequest, SettingsDTO } from '@shared/dto'
 import { settingsService } from './settingsService'
 import { registerExportSchema } from './validation'
+import { csvCell } from '../lib/csv'
 
 const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -21,12 +22,6 @@ function exportsDir(): string {
   const dir = join(app.getPath('userData'), 'exports')
   mkdirSync(dir, { recursive: true })
   return dir
-}
-
-/** RFC-4180 CSV cell. */
-function csvCell(value: string | number): string {
-  const s = String(value ?? '')
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 function buildCsv(req: RegisterExportRequest): string {
