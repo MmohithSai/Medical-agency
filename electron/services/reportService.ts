@@ -11,13 +11,14 @@ import type {
 import type { InvoiceStatus } from '@shared/enums'
 import { getPrisma } from '../db/client'
 import { requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { round2 } from '@shared/money'
 
 type DateRange = { from: string; to: string } | undefined
 
 function rangeWhere(range: DateRange): Record<string, unknown> {
   if (!range?.from || !range?.to) return {}
-  return { date: { gte: new Date(range.from), lte: new Date(range.to) } }
+  return { date: dateRangeFromInput(range.from, range.to) }
 }
 
 /** Accumulate per-line GST into a rate bucket map. */
@@ -175,7 +176,7 @@ export const reportService = {
     // Credit notes RECEIVED on goods returns within the period (createdAt-based).
     const returnWhere: Record<string, unknown> = { creditNoteStatus: 'RECEIVED' }
     if (range?.from && range?.to) {
-      returnWhere.createdAt = { gte: new Date(range.from), lte: new Date(range.to) }
+      returnWhere.createdAt = dateRangeFromInput(range.from, range.to)
     }
     const returns = await prisma.goodsReturn.findMany({ where: returnWhere })
     let creditNoteTotal = 0

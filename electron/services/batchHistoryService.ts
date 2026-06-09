@@ -8,6 +8,7 @@ import type {
 import type { UnitType, AuditAction } from '@shared/enums'
 import { getPrisma } from '../db/client'
 import { requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { NotFoundError } from '../lib/errors'
 
 const ACTION_TO_TYPE: Record<AuditAction, BatchMovementType> = {
@@ -56,7 +57,7 @@ export const batchHistoryService = {
 
     const where: Record<string, unknown> = {}
     if (query.productId) where.productId = query.productId
-    if (query.from && query.to) where.createdAt = { gte: new Date(query.from), lte: new Date(query.to) }
+    if (query.from && query.to) where.createdAt = dateRangeFromInput(query.from, query.to)
     if (query.search) {
       where.OR = [
         { batchNumber: { contains: query.search } },

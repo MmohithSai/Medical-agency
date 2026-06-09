@@ -11,6 +11,7 @@ import type { GoodsReturn } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import { recomputeProductStock, writeAudit } from './stockCore'
 import { requireUserId, requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { goodsReturnInputSchema, creditNoteInputSchema, goodsReturnQuerySchema } from './validation'
 import { round2 } from '@shared/money'
 import { InventoryError, NotFoundError } from '../lib/errors'
@@ -142,7 +143,7 @@ export const goodsReturnService = {
   async list(query: GoodsReturnQuery = {}): Promise<GoodsReturnDTO[]> {
     const q = goodsReturnQuerySchema.parse(query)
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.createdAt = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.createdAt = dateRangeFromInput(q.from, q.to)
     if (q.type) where.type = q.type
     if (q.creditNoteStatus) where.creditNoteStatus = q.creditNoteStatus
     const rows = await getPrisma().goodsReturn.findMany({ where, orderBy: { createdAt: 'desc' } })
@@ -153,7 +154,7 @@ export const goodsReturnService = {
   /** Expired/returned value by month, recovered via credit note, and net loss. */
   async report(range?: { from: string; to: string }): Promise<GoodsReturnReport> {
     const where: Record<string, unknown> = {}
-    if (range?.from && range?.to) where.createdAt = { gte: new Date(range.from), lte: new Date(range.to) }
+    if (range?.from && range?.to) where.createdAt = dateRangeFromInput(range.from, range.to)
     const rows = await getPrisma().goodsReturn.findMany({ where, orderBy: { createdAt: 'asc' } })
 
     const byMonth = new Map<string, GoodsReturnReportRow>()

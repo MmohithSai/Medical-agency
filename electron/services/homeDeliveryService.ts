@@ -8,6 +8,7 @@ import type { DeliveryStatus } from '@shared/enums'
 import type { HomeDelivery } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import { requireUserId } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { homeDeliveryInputSchema, deliveryStatusInputSchema, homeDeliveryQuerySchema } from './validation'
 import { round2 } from '@shared/money'
 import { NotFoundError, ValidationError } from '../lib/errors'
@@ -99,7 +100,7 @@ export const homeDeliveryService = {
   async list(query: HomeDeliveryQuery = {}): Promise<HomeDeliveryDTO[]> {
     const q = homeDeliveryQuerySchema.parse(query)
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.createdAt = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.createdAt = dateRangeFromInput(q.from, q.to)
     if (q.status) where.status = q.status
     if (q.search && q.search.trim()) {
       const s = q.search.trim()

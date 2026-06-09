@@ -9,6 +9,7 @@ import type { ExpenseCategory, ExpensePaymentMode } from '@shared/enums'
 import type { Expense } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import { requireUserId, requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { expenseInputSchema, expenseQuerySchema } from './validation'
 import { round2 } from '@shared/money'
 import { NotFoundError } from '../lib/errors'
@@ -79,7 +80,7 @@ export const expenseService = {
   async list(query: ExpenseQuery = {}): Promise<ExpenseDTO[]> {
     const q = expenseQuerySchema.parse(query)
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.date = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.date = dateRangeFromInput(q.from, q.to)
     if (q.category) where.category = q.category
     const rows = await getPrisma().expense.findMany({ where, orderBy: { date: 'desc' } })
     return rows.map(toDTO)
@@ -88,7 +89,7 @@ export const expenseService = {
   /** Totals by category + recurring count for the period (drives the monthly expense view). */
   async report(range?: { from: string; to: string }): Promise<ExpenseReport> {
     const where: Record<string, unknown> = {}
-    if (range?.from && range?.to) where.date = { gte: new Date(range.from), lte: new Date(range.to) }
+    if (range?.from && range?.to) where.date = dateRangeFromInput(range.from, range.to)
     const rows = await getPrisma().expense.findMany({ where })
 
     const byCat = new Map<ExpenseCategory, ExpenseCategoryTotal>()

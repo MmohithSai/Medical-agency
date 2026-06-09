@@ -10,6 +10,7 @@ import type { DamageEntry } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import { recomputeProductStock, writeAudit } from './stockCore'
 import { requireUserId, requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { damageEntryInputSchema, damageQuerySchema } from './validation'
 import { round2 } from '@shared/money'
 import { InventoryError, NotFoundError } from '../lib/errors'
@@ -97,7 +98,7 @@ export const damageService = {
   async list(query: DamageQuery = {}): Promise<DamageEntryDTO[]> {
     const q = damageQuerySchema.parse(query)
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.createdAt = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.createdAt = dateRangeFromInput(q.from, q.to)
     if (q.reason) where.reason = q.reason
     const rows = await getPrisma().damageEntry.findMany({ where, orderBy: { createdAt: 'desc' } })
     return rows.map(toDTO)
@@ -106,7 +107,7 @@ export const damageService = {
   /** Shrinkage value (cost of damaged stock) by month, with totals. */
   async report(range?: { from: string; to: string }): Promise<DamageReport> {
     const where: Record<string, unknown> = {}
-    if (range?.from && range?.to) where.createdAt = { gte: new Date(range.from), lte: new Date(range.to) }
+    if (range?.from && range?.to) where.createdAt = dateRangeFromInput(range.from, range.to)
     const rows = await getPrisma().damageEntry.findMany({ where, orderBy: { createdAt: 'asc' } })
 
     const byMonth = new Map<string, DamageReportRow>()

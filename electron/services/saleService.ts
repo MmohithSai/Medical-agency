@@ -9,6 +9,7 @@ import { ensureSettings } from './settingsService'
 import { saleInputSchema } from './validation'
 import { createH1EntriesInTx, voidH1EntriesForInvoiceInTx } from './h1Service'
 import { requireUserId, requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { round2 } from '@shared/money'
 import { InventoryError, NotFoundError } from '../lib/errors'
 
@@ -426,7 +427,7 @@ export const saleService = {
   async list(query?: { search?: string; from?: string; to?: string }): Promise<InvoiceDTO[]> {
     const prisma = getPrisma()
     const where: Record<string, unknown> = {}
-    if (query?.from && query?.to) where.date = { gte: new Date(query.from), lte: new Date(query.to) }
+    if (query?.from && query?.to) where.date = dateRangeFromInput(query.from, query.to)
     if (query?.search) {
       where.OR = [
         { invoiceNumber: { contains: query.search } },

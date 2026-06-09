@@ -68,7 +68,17 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/c4-invoice-pdf-buyer-fields`.
 
 ### H1 — Date-range normalization  ·  branch `fix/h1-date-range-normalization`
-- Status: ☐ Not started.
+- **Goal:** every server-side date-range filter must include the whole `to` day, regardless of caller format (bare `YYYY-MM-DD` from register screens, or full ISO from the reports hub).
+- **Fix implemented:**
+  1. New pure helper `electron/lib/dateRange.ts`: `startOfLocalDay` / `endOfLocalDay` / `dateRangeFromInput(from, to)` → `{ gte, lte }`. Interprets the leading `YYYY-MM-DD` as a LOCAL calendar date (offline single-timezone IST deployment) and returns local 00:00:00.000 .. 23:59:59.999.
+  2. Replaced all **17** `{ gte: new Date(x.from), lte: new Date(x.to) }` filter sites with `dateRangeFromInput(...)` across: reportService (×2), saleService, purchaseService, h1Service, damageService (×2), expenseService (×2), goodsReturnService (×2), missedSaleService (×2), homeDeliveryService, complaintService, batchHistoryService. Verified zero `lte/gte: new Date` remain.
+- **Invariants preserved:** no schema/business-rule change; filters are inclusive of the same fields as before, just with correct day boundaries.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 38/38 (6 new date-range cases incl. the late-in-day undercount regression)
+  - `npm run selftest` → ✅ ALL PASSED
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/h1-date-range-normalization`. **All Tier-1 (must-fix) blockers complete.**
 
 ### H5 — CSV injection  ·  branch `fix/h5-csv-injection`
 - Status: ☐ Not started.

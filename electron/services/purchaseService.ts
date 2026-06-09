@@ -5,6 +5,7 @@ import type { Tx } from '../db/client'
 import { recomputeProductStock, writeAudit } from './stockCore'
 import { purchaseInputSchema } from './validation'
 import { requireAdmin } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { round2 } from '@shared/money'
 import { ConflictError, InventoryError, NotFoundError } from '../lib/errors'
 
@@ -47,7 +48,7 @@ export const purchaseService = {
   async list(range?: { from: string; to: string }): Promise<PurchaseDTO[]> {
     const prisma = getPrisma()
     const where: Record<string, unknown> = {}
-    if (range) where.date = { gte: new Date(range.from), lte: new Date(range.to) }
+    if (range) where.date = dateRangeFromInput(range.from, range.to)
     const rows = await prisma.purchase.findMany({
       where,
       orderBy: { date: 'desc' },

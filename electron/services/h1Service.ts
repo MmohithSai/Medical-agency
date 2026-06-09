@@ -2,6 +2,7 @@ import type { H1CaptureInput, H1RegisterEntryDTO, H1RegisterQuery } from '@share
 import type { H1RegisterEntry } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import type { Tx } from '../db/client'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { h1RegisterQuerySchema } from './validation'
 import { ValidationError } from '../lib/errors'
 
@@ -115,7 +116,7 @@ export const h1Service = {
     const q = h1RegisterQuerySchema.parse(query)
     const prisma = getPrisma()
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.supplyDate = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.supplyDate = dateRangeFromInput(q.from, q.to)
     if (q.patient) where.patientName = { contains: q.patient }
     if (q.prescriber) where.prescriberName = { contains: q.prescriber }
     if (q.drug) where.drugNameSnapshot = { contains: q.drug }

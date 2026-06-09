@@ -8,6 +8,7 @@ import type { ComplaintType, ComplaintStatus } from '@shared/enums'
 import type { Complaint } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import { requireUserId } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { complaintInputSchema, complaintResolveInputSchema, complaintQuerySchema } from './validation'
 import { NotFoundError, ValidationError } from '../lib/errors'
 
@@ -89,7 +90,7 @@ export const complaintService = {
   async list(query: ComplaintQuery = {}): Promise<ComplaintDTO[]> {
     const q = complaintQuerySchema.parse(query)
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.createdAt = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.createdAt = dateRangeFromInput(q.from, q.to)
     if (q.type) where.type = q.type
     if (q.status) where.status = q.status
     if (q.search && q.search.trim()) {

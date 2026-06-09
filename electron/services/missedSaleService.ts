@@ -10,6 +10,7 @@ import type { MissedSaleReason, MissedSaleStatus } from '@shared/enums'
 import type { MissedSale } from '../../src/generated/prisma/client'
 import { getPrisma } from '../db/client'
 import { requireUserId } from './authService'
+import { dateRangeFromInput } from '../lib/dateRange'
 import { missedSaleInputSchema, missedSaleStatusInputSchema, missedSaleQuerySchema } from './validation'
 import { NotFoundError } from '../lib/errors'
 
@@ -66,7 +67,7 @@ export const missedSaleService = {
   async list(query: MissedSaleQuery = {}): Promise<MissedSaleDTO[]> {
     const q = missedSaleQuerySchema.parse(query)
     const where: Record<string, unknown> = {}
-    if (q.from && q.to) where.date = { gte: new Date(q.from), lte: new Date(q.to) }
+    if (q.from && q.to) where.date = dateRangeFromInput(q.from, q.to)
     if (q.reason) where.reason = q.reason
     if (q.status) where.status = q.status
     if (q.search && q.search.trim()) {
@@ -84,7 +85,7 @@ export const missedSaleService = {
   /** Most-missed report: groups by product (+ strength), ranked by occurrences then units. */
   async report(range?: { from: string; to: string }): Promise<MissedSaleReport> {
     const where: Record<string, unknown> = {}
-    if (range?.from && range?.to) where.date = { gte: new Date(range.from), lte: new Date(range.to) }
+    if (range?.from && range?.to) where.date = dateRangeFromInput(range.from, range.to)
     const rows = await getPrisma().missedSale.findMany({ where })
 
     const byKey = new Map<string, MissedSaleReportRow>()
