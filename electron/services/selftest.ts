@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { getPrisma } from '../db/client'
 import { saleService } from './saleService'
-import { authService, getCurrentUserId, requireUserId } from './authService'
+import { authService, getCurrentUserId, getCurrentUser, requireUserId, revalidateSession } from './authService'
 import { attachmentService } from './attachmentService'
 import { registerExportService } from './registerExportService'
 import { backupService } from './backupService'
@@ -749,6 +749,36 @@ async function runM16E2E(): Promise<boolean> {
   return ok
 }
 
+/** H2: a user disabled or demoted mid-session loses access immediately (DB session revalidation). */
+async function runH2Demo(): Promise<boolean> {
+  const prisma = getPrisma()
+  let ok = true
+  log('[selftest] --- H2 (RBAC session revalidation) demonstrations ---')
+
+  const uname = `selftest_h2_${Date.now()}`
+  const u = await prisma.user.create({
+    data: { username: uname, passwordHash: bcrypt.hashSync('p', 10), role: 'WORKER', mustChangePassword: false }
+  })
+  await authService.login({ username: uname, password: 'p' })
+  ok = assert(getCurrentUser()?.role === 'WORKER', 'h2: worker signed in') && ok
+  ok = assert((await revalidateSession())?.role === 'WORKER', 'h2: active worker stays valid on revalidation') && ok
+
+  // Disable the account in the DB underneath the live session.
+  await prisma.user.update({ where: { id: u.id }, data: { isActive: false } })
+  const afterDisable = await revalidateSession()
+  ok = assert(afterDisable === null && getCurrentUser() === null, 'h2: disabled user session revoked on next request') && ok
+
+  // Re-enable + sign in, then promote to ADMIN in the DB underneath the session.
+  await prisma.user.update({ where: { id: u.id }, data: { isActive: true } })
+  await authService.login({ username: uname, password: 'p' })
+  await prisma.user.update({ where: { id: u.id }, data: { role: 'ADMIN' } })
+  ok = assert((await revalidateSession())?.role === 'ADMIN', 'h2: role change reflected on revalidation') && ok
+
+  authService.logout()
+  await prisma.user.deleteMany({ where: { id: u.id } })
+  return ok
+}
+
 export async function runSelfTest(): Promise<void> {
  try {
   // C1 defense-in-depth: this suite creates AND deletes rows (including append-only audit/
@@ -848,6 +878,9 @@ export async function runSelfTest(): Promise<void> {
 
   // Milestone 16 RBAC + user management + import + batch history + production validation.
   ok = (await runM16Demos()) && ok
+
+  // H2 RBAC session revalidation (disabled/demoted mid-session loses access immediately).
+  ok = (await runH2Demo()) && ok
 
   log(`[selftest] ${ok ? 'ALL PASSED ✅' : 'SOME FAILED ❌'}`)
  } catch (err) {

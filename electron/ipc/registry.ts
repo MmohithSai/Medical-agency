@@ -3,7 +3,7 @@ import { ZodError } from 'zod'
 import type { IpcChannel, IpcParams, IpcResultData, IpcResult, AppErrorShape } from '@shared/ipc'
 import { isChannelAllowed } from '@shared/permissions'
 import { AppError } from '../lib/errors'
-import { getCurrentUser } from '../services/authService'
+import { getCurrentUser, revalidateSession } from '../services/authService'
 
 type Handler<K extends IpcChannel> = (
   params: IpcParams<K>
@@ -43,7 +43,12 @@ export function registerIpcBridge(): void {
       }
       // RBAC gate (defense in depth — also enforced in services + UI). Reject before the
       // handler runs if the current session's role may not call this channel.
-      const role = getCurrentUser()?.role ?? null
+      // H2: re-validate an authenticated session against the DB first, so a user disabled or
+      // demoted while signed in loses access immediately (the in-memory role is refreshed/cleared).
+      let role = getCurrentUser()?.role ?? null
+      if (role !== null) {
+        role = (await revalidateSession())?.role ?? null
+      }
       if (!isChannelAllowed(channel, role)) {
         return role
           ? { ok: false, error: { message: 'You do not have permission to perform this action', code: 'FORBIDDEN' } }

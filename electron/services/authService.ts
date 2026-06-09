@@ -102,6 +102,25 @@ export function getCurrentUser(): UserDTO | null {
   return currentUser
 }
 
+/**
+ * H2: re-validate the in-memory session against the DB. An admin can disable or demote a user
+ * while that user is signed in; the in-memory session must not stay privileged. Call this at the
+ * IPC gate before authorising a request:
+ *  - no session -> null
+ *  - user deleted or deactivated -> session cleared, returns null (access revoked immediately)
+ *  - otherwise -> session refreshed from the DB (picks up role/username/flag changes), returned
+ */
+export async function revalidateSession(): Promise<UserDTO | null> {
+  if (!currentUser) return null
+  const fresh = await getPrisma().user.findUnique({ where: { id: currentUser.id } })
+  if (!fresh || !fresh.isActive) {
+    currentUser = null
+    return null
+  }
+  currentUser = toUserDTO(fresh)
+  return currentUser
+}
+
 /** Current signed-in user id, throwing if no one is signed in. For audited/statutory writes. */
 export function requireUserId(): string {
   if (!currentUser) throw new AppError('Not signed in', 'AUTH_REQUIRED')

@@ -26,7 +26,7 @@ Real risk but narrower blast radius (single-machine desktop, low live exploitabi
 | # | ID | Blocker | Effort | Status |
 |---|----|---------|--------|--------|
 | 6 | H5 | Neutralize CSV formula injection in exports | S (2–3 h) | ☑ Done |
-| 7 | H2 | Revalidate RBAC session against DB after disable/demotion | M (0.5 d) | ☐ |
+| 7 | H2 | Revalidate RBAC session against DB after disable/demotion | M (0.5 d) | ☑ Done |
 | 8 | H3 | Treat bootstrap failure as fatal (safe error window, don't open normal UI) | S–M (3–5 h) | ☐ |
 | 9 | H6 | Harden hidden PDF/export BrowserWindows | S (2–3 h) | ☐ |
 

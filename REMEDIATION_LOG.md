@@ -96,7 +96,19 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/h5-csv-injection`.
 
 ### H2 — RBAC session revalidation  ·  branch `fix/h2-rbac-session-revalidation`
-- Status: ☐ Not started.
+- **Goal:** a user disabled or demoted by an admin while signed in must lose access immediately, not only after logout/restart.
+- **Fix implemented:**
+  1. `authService.revalidateSession()`: re-reads the current user from the DB by id; if deleted or `!isActive` → clears the in-memory session and returns null; otherwise refreshes `currentUser` (picks up role/username/flag changes) and returns it.
+  2. `registry.ts` IPC gate: for any authenticated session, `await revalidateSession()` and use the fresh role before `isChannelAllowed`. Because the gate refreshes the shared in-memory session, the service-layer `requireAdmin()` guards also see the up-to-date role.
+- **Cost:** one local-sqlite read per authenticated IPC call — negligible for a single-user desktop app.
+- **Tests added:** in-Electron `runH2Demo` (worker stays valid while active → disabled mid-session is revoked on next request → DB role promotion reflected on revalidation). Unit-level coverage isn't feasible (requires live DB + session); covered via the self-test.
+- **Invariants preserved:** RBAC source of truth (`shared/permissions.ts`) unchanged; deny-by-default intact; lockout protection in userService unchanged.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 45/45
+  - `npm run selftest` → ✅ ALL PASSED (4 new h2 assertions green)
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/h2-rbac-session-revalidation`.
 
 ### H3 — Fatal bootstrap  ·  branch `fix/h3-fatal-bootstrap`
 - Status: ☐ Not started.
