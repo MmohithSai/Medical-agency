@@ -15,8 +15,8 @@ Direct risk to recoverability, statutory/audit integrity, compliance, or financi
 | # | ID | Blocker | Effort | Status |
 |---|----|---------|--------|--------|
 | 1 | C1 | Self-test must not run against / mutate the live DB or delete append-only rows | M (0.5–1 d) | ☑ Done |
-| 2 | C2 | Backup restore must be atomic with validation + rollback | L (1–2 d) | ☐ |
-| 3 | C3 | Restore must enforce a strict ZIP allowlist / reject traversal & unknown entries | S–M (0.5 d, shares C2 work) | ☐ |
+| 2 | C2 | Backup restore must be atomic with validation + rollback | L (1–2 d) | ☑ Done |
+| 3 | C3 | Restore must enforce a strict ZIP allowlist / reject traversal & unknown entries | S–M (0.5 d, shares C2 work) | ☑ Done |
 | 4 | C4 | Invoice PDF must render mandatory buyer GST/pharma fields | M (0.5–1 d) | ☐ |
 | 5 | H1 | Server-side date ranges must include the whole `to` day | M (0.5–1 d) | ☐ |
 

@@ -37,7 +37,20 @@ Verification commands:
 - **Status:** ☑ Done — committed on `fix/c1-selftest-isolation`.
 
 ### C2 + C3 — Atomic restore + ZIP allowlist  ·  branch `fix/c2-c3-restore-atomic-allowlist`
-- Status: ☐ Not started.
+- **Goal:** restore must be atomic with rollback (C2) and must reject untrusted/unknown ZIP entries (C3) — without breaking existing backups (no required manifest).
+- **Fix implemented:**
+  1. New pure validator `electron/lib/restoreValidation.ts`: `classifyRestoreEntry()` + `planRestore()`. Allowlist = `medagency.db`, optional `medagency.db-wal`, and `attachments/<known-category>/<file-with-allowed-ext>`. Rejects `..`, absolute paths, drive prefixes, backslashes, unknown categories/extensions, wrong depth, duplicate DB, missing DB, and any unknown top-level entry.
+  2. `backupService.restore()` rewritten — flow: validate (C3) → extract to a disposable **staging** temp dir → SQLite `integrity_check` + `_migrations`-table "is-our-DB" sanity check (C2) → pre-restore safety backup of current live state → `disconnectPrisma()` → **move-aside swap** (current DB/WAL/SHM + attachments moved to a rollback temp, staged files moved in) with **full rollback** if any step throws → reconnect + `reconcileStock()`. Attachments are only replaced when the backup actually carried them (a DB-only backup never wipes the live store).
+  3. New helper `assertStagedDbHealthy()` opens the staged DB read-only and throws on a failed integrity check or a non-Medical-Agency DB.
+- **Compatibility:** No manifest is required, so all existing/auto-daily backups still restore. Manifest + checksums noted as a future hardening (deferred — would break old backups).
+- **Tests added:** `tests/restoreValidation.test.ts` (14 cases: traversal/absolute/drive/backslash rejection, category/ext allowlist, depth, duplicate/missing DB, valid DB-only and DB+WAL+attachments plans).
+- **Invariants preserved:** FEFO/audit/GST/RBAC/schema untouched; `requireAdmin()` still gates restore; reconcileStock still runs post-restore.
+- **Commands:**
+  - `npm run typecheck` → ✅ pass
+  - `npm test` → ✅ 29/29 (15 + 14 new)
+  - `npm run selftest` → ✅ ALL PASSED; backup→delete→restore round-trip (incl. attachment) passes through the new atomic path
+  - `npm run build` → ✅ NSIS installer built
+- **Status:** ☑ Done — committed on `fix/c2-c3-restore-atomic-allowlist`.
 
 ### C4 — Invoice PDF buyer fields  ·  branch `fix/c4-invoice-pdf-buyer-fields`
 - Status: ☐ Not started.
