@@ -102,7 +102,8 @@ Cash-register money rule: the daily cash register's **cash sales** auto total = 
 ```bash
 npm run dev            # run app in dev
 npm run selftest       # build + run in-Electron self-test (invariants + M8 demos) -> selftest-result.log
-npm run build          # build Windows installer (electron-builder, NSIS)
+npm run build          # build Windows installer (electron-builder, NSIS) — empty DB (go-live)
+npm run build:demo     # same installer PRE-SEEDED with sample data for client testing (see SEED_DATA.md)
 npx electron-rebuild   # rebuild better-sqlite3 for Electron ABI (also postinstall)
 npx prisma generate    # regenerate client after schema changes
 claude mcp list        # verify MCP servers are connected
