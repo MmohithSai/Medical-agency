@@ -737,6 +737,16 @@ export interface AuditLogDTO {
   note: string
 }
 
+// SEC-4: a row of the append-only security event log (auth, user mgmt, backup/restore, settings).
+export interface SecurityEventDTO {
+  id: string
+  createdAt: string
+  action: string
+  userId: string | null
+  username: string
+  detail: string
+}
+
 export interface UserDTO {
   id: string
   username: string

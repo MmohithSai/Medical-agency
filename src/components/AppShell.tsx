@@ -71,6 +71,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: '/reports', label: 'Reports', icon: 'report' },
       { to: '/import', label: 'Import Data', icon: 'import' },
       { to: '/users', label: 'Users', icon: 'users' },
+      { to: '/security-log', label: 'Security Log', icon: 'history' },
       { to: '/backup', label: 'Backup', icon: 'backup' },
       { to: '/settings', label: 'Settings', icon: 'settings' }
     ]

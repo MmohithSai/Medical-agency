@@ -5,9 +5,15 @@ import { getPrisma } from '../db/client'
 import { toUserDTO } from '../repositories/mappers'
 import { loginSchema, changePasswordSchema } from './validation'
 import { AppError, NotFoundError, ValidationError } from '../lib/errors'
+import { bootstrapAdminLogLine } from '../lib/authLog'
+import { LoginThrottle } from '../lib/loginThrottle'
+import { securityEventService } from './securityEventService'
 
 const DEFAULT_ADMIN = { username: 'admin', password: 'admin123' }
 const BCRYPT_ROUNDS = 10
+
+// SEC-3: in-memory brute-force throttle for the login form (resets on app restart).
+const loginThrottle = new LoginThrottle()
 
 /**
  * Main-process auth session. A single logged-in user for the lifetime of the window.
@@ -33,7 +39,8 @@ export async function ensureAdminBootstrap(): Promise<void> {
       mustChangePassword: true
     }
   })
-  console.log(`[auth] bootstrapped default admin (${DEFAULT_ADMIN.username} / ${DEFAULT_ADMIN.password})`)
+  // SEC-2: never write the seed password to a log (builder takes only the username).
+  console.log(bootstrapAdminLogLine(DEFAULT_ADMIN.username))
 }
 
 export const authService = {
@@ -45,26 +52,42 @@ export const authService = {
 
   async login(input: LoginInput): Promise<UserDTO> {
     const { username, password } = loginSchema.parse(input)
+    // SEC-3: refuse early while the account is in a lockout window.
+    const lockedMs = loginThrottle.lockedForMs(username)
+    if (lockedMs > 0) {
+      await securityEventService.record({ action: 'LOGIN_LOCKED', username })
+      throw new AppError(
+        `Too many failed attempts. Try again in ${Math.ceil(lockedMs / 1000)} seconds.`,
+        'AUTH_LOCKED'
+      )
+    }
     const prisma = getPrisma()
     const user = await prisma.user.findUnique({ where: { username } })
     // Same message for unknown user vs wrong password — don't leak which is wrong.
     if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
+      loginThrottle.recordFailure(username)
+      await securityEventService.record({ action: 'LOGIN_FAILED', username })
       throw new AppError('Invalid username or password', 'AUTH_FAILED')
     }
     // A disabled account can never start a session (it is never hard-deleted).
     if (!user.isActive) {
+      await securityEventService.record({ action: 'LOGIN_FAILED', userId: user.id, username, detail: 'account disabled' })
       throw new AppError('This account has been disabled. Contact an administrator.', 'AUTH_DISABLED')
     }
+    loginThrottle.recordSuccess(username)
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() }
     })
     currentUser = toUserDTO(updated)
+    await securityEventService.record({ action: 'LOGIN_SUCCESS', userId: updated.id, username })
     return currentUser
   },
 
-  logout(): true {
-    currentUser = null
+  async logout(): Promise<true> {
+    const prev = currentUser
+    currentUser = null // clear the session synchronously; only the audit write is async
+    if (prev) await securityEventService.record({ action: 'LOGOUT', userId: prev.id, username: prev.username })
     return true
   },
 
@@ -88,6 +111,7 @@ export const authService = {
       }
     })
     currentUser = toUserDTO(updated)
+    await securityEventService.record({ action: 'PASSWORD_CHANGED', userId: updated.id, username: updated.username })
     return true
   }
 }

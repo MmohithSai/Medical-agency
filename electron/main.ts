@@ -11,6 +11,10 @@ import { registerHandlers } from './ipc/handlers'
 import { registerIpcBridge } from './ipc/registry'
 import { isSelfTestUserDataIsolated } from './lib/selftestGuard'
 import { BOOTSTRAP_FAILURE_TITLE, bootstrapFailureMessage } from './lib/bootstrapFailure'
+import { isAllowedExternalUrl } from './lib/externalLink'
+
+// Injected at build time by electron-vite `define` (false unless built with `npm run build:demo`).
+declare const __DEMO_SEED__: boolean
 
 let mainWindow: BrowserWindow | null = null
 
@@ -33,9 +37,10 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
 
-  // Open external links in the OS browser, never in-app.
+  // Open external links in the OS browser, never in-app. SEC-1: only hand safe protocols
+  // (web links, mailto) to the OS shell; deny file:/custom-protocol targets outright.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
@@ -58,8 +63,9 @@ async function bootstrap(): Promise<void> {
   // 2a) Ensure an admin account exists (production-safe first-run bootstrap, every launch).
   await ensureAdminBootstrap()
 
-  // 2b) Dev convenience: seed sample data on first launch (never in packaged builds).
-  if (!app.isPackaged) {
+  // 2b) Seed sample data on first launch of an empty DB. Always in dev; in packaged builds
+  // only when produced with the demo flag (`npm run build:demo`) so go-live builds stay empty.
+  if (!app.isPackaged || __DEMO_SEED__) {
     await seedIfEmpty()
   }
 

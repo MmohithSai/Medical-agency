@@ -27,6 +27,7 @@ export function ConfirmDialog({
       onClose={onCancel}
       title={title}
       width={440}
+      dismissable={!danger}
       footer={
         <>
           <button className="btn btn-secondary" onClick={onCancel} disabled={busy}>

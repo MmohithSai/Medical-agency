@@ -7,7 +7,8 @@ import { getDbPath, getBackupsDir, getAttachmentsDir } from '../db/paths'
 import { getPrisma, disconnectPrisma } from '../db/client'
 import { reconcileStock } from './stockCore'
 import { ensureSettings } from './settingsService'
-import { requireAdmin } from './authService'
+import { requireAdmin, getCurrentUser } from './authService'
+import { securityEventService } from './securityEventService'
 import { planRestore } from '../lib/restoreValidation'
 import { AppError, NotFoundError } from '../lib/errors'
 
@@ -98,6 +99,13 @@ export const backupService = {
     const out = join(dir, `backup-${timestamp()}.zip`)
     zip.writeZip(out)
     await pruneOld()
+    const actor = getCurrentUser()
+    await securityEventService.record({
+      action: 'BACKUP_CREATED',
+      userId: actor?.id ?? null,
+      username: actor?.username ?? '',
+      detail: basename(out)
+    })
     return { path: out }
   },
 
@@ -203,6 +211,14 @@ export const backupService = {
       // 6) Reconnect to the restored DB and self-heal any drift.
       getPrisma()
       await reconcileStock()
+      // Record into the restored DB so the new state documents that a restore happened.
+      const actor = getCurrentUser()
+      await securityEventService.record({
+        action: 'BACKUP_RESTORED',
+        userId: actor?.id ?? null,
+        username: actor?.username ?? '',
+        detail: basename(zipPath)
+      })
       return true
     } finally {
       try {

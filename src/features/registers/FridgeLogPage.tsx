@@ -6,6 +6,7 @@ import { call } from '../../lib/api'
 import { exportRegister } from '../../lib/registerExport'
 import { useToast } from '../../lib/toast'
 import { Page } from '../../components/AppShell'
+import { useAuth } from '../auth/AuthProvider'
 import { FridgeLogModal } from './FridgeLogModal'
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-IN')
@@ -13,6 +14,8 @@ const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-IN')
 export function FridgeLogPage() {
   const toast = useToast()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN' // M4: only admins manage fridge units (createUnit is admin-only)
   const [units, setUnits] = useState<FridgeUnitDTO[]>([])
   const [status, setStatus] = useState<FridgeTodayStatus | null>(null)
   const [rows, setRows] = useState<FridgeLogDTO[]>([])
@@ -108,13 +111,15 @@ export function FridgeLogPage() {
         </div>
       </div>
 
-      {/* Manage units */}
+      {/* Manage units — admin only (M4: workers record readings, they don't create units) */}
+      {isAdmin && (
       <div className="card mb-4 p-3 flex items-end gap-3">
         <label className="block"><span className="block text-[11px] text-[var(--color-mute)] mb-1">New unit name</span><input className="input h-9" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Vaccine fridge 1" /></label>
         <label className="block w-24"><span className="block text-[11px] text-[var(--color-mute)] mb-1">Min °C</span><input className="input h-9" type="number" step="0.1" value={newMin} onChange={(e) => setNewMin(Number(e.target.value))} /></label>
         <label className="block w-24"><span className="block text-[11px] text-[var(--color-mute)] mb-1">Max °C</span><input className="input h-9" type="number" step="0.1" value={newMax} onChange={(e) => setNewMax(Number(e.target.value))} /></label>
         <button className="btn btn-secondary h-9" onClick={addUnit}>Add unit</button>
       </div>
+      )}
 
       {/* History filters */}
       <div className="card mb-4 p-3 grid grid-cols-3 gap-3">

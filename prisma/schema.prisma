@@ -227,6 +227,8 @@ model Invoice {
   @@index([customerId])
   @@index([date])
   @@index([status])
+  @@index([status, date])
+  @@index([paymentMode, date])
 }
 
 model InvoiceLineItem {
@@ -335,6 +337,7 @@ model GoodsReturn {
   @@index([productId])
   @@index([createdAt])
   @@index([creditNoteStatus])
+  @@index([creditNoteStatus, createdAt])
 }
 
 // Cold-chain refrigerator unit (M11). Default range 2-8°C.
@@ -376,6 +379,7 @@ model FridgeTempLog {
 
   @@index([fridgeUnitId])
   @@index([date])
+  @@index([fridgeUnitId, date, slot])
 }
 
 // Damage register (M12). APPEND-ONLY stock write-off — one DAMAGE_WRITEOFF audit row per entry.
@@ -423,6 +427,7 @@ model Expense {
   @@index([date])
   @@index([category])
   @@index([paymentMode])
+  @@index([paymentMode, date])
 }
 
 // Daily cash register (M13). ONE row per calendar day (unique date). Cash sales + cash expenses are
@@ -550,4 +555,23 @@ model InventoryAuditLog {
   @@index([productId])
   @@index([action])
   @@index([date])
+  @@index([batchId, date])
+  @@index([referenceId, action])
+}
+
+// SEC-4: append-only forensic log of security-sensitive events (auth, user mgmt, backup/restore,
+// settings). Separate from InventoryAuditLog (which is stock-only). Never UPDATE/DELETE a row —
+// the app only ever inserts; a guard trigger is added in the M2 constraints migration. Stores
+// snapshots (userId may be null for pre-auth events such as a failed login) and never any secret.
+model SecurityAuditLog {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  action    String // LOGIN_SUCCESS | LOGIN_FAILED | LOGIN_LOCKED | LOGOUT | PASSWORD_CHANGED | USER_CREATED | USER_DISABLED | USER_ENABLED | USER_ROLE_CHANGED | USER_PASSWORD_RESET | BACKUP_CREATED | BACKUP_RESTORED | SETTINGS_CHANGED
+  userId    String? // actor user id when known; null for pre-auth events
+  username  String   @default("") // actor or attempted/target username snapshot
+  detail    String   @default("") // freeform / JSON context, never a secret
+
+  @@index([createdAt])
+  @@index([action])
+  @@index([userId])
 }

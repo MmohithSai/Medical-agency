@@ -28,6 +28,8 @@ import { batchHistoryService } from './batchHistoryService'
 import { settingsService } from './settingsService'
 import { productService } from './productService'
 import { purchaseService } from './purchaseService'
+import { securityEventService } from './securityEventService'
+import { integrityService } from './integrityService'
 import { isChannelAllowed } from '@shared/permissions'
 import { recomputeProductStock, reconcileStock } from './stockCore'
 import { getAttachmentsDir } from '../db/paths'
@@ -779,6 +781,61 @@ async function runH2Demo(): Promise<boolean> {
   return ok
 }
 
+async function runSecurityEventDemo(): Promise<boolean> {
+  const prisma = getPrisma()
+  let ok = true
+  log('[selftest] --- SEC-4 (security event log) demonstrations ---')
+
+  const uname = `selftest_sec_${Date.now()}`
+  const u = await prisma.user.create({
+    data: { username: uname, passwordHash: bcrypt.hashSync('p', 10), role: 'ADMIN', mustChangePassword: false }
+  })
+
+  // A failed login, a successful login, and a logout should each append exactly one row.
+  let failThrew = false
+  try { await authService.login({ username: uname, password: 'wrong' }) } catch { failThrew = true }
+  ok = assert(failThrew, 'sec4: wrong password rejected') && ok
+  await authService.login({ username: uname, password: 'p' })
+  await authService.logout()
+
+  const events = await securityEventService.list(100)
+  const mine = events.filter((e) => e.username === uname)
+  ok = assert(mine.some((e) => e.action === 'LOGIN_FAILED'), 'sec4: LOGIN_FAILED recorded') && ok
+  ok = assert(mine.some((e) => e.action === 'LOGIN_SUCCESS'), 'sec4: LOGIN_SUCCESS recorded') && ok
+  ok = assert(mine.some((e) => e.action === 'LOGOUT'), 'sec4: LOGOUT recorded') && ok
+
+  // Append-only: the DB trigger must reject a DELETE on a SecurityAuditLog row.
+  const row = mine[0]
+  let deleteBlocked = false
+  try { await prisma.securityAuditLog.delete({ where: { id: row.id } }) } catch { deleteBlocked = true }
+  ok = assert(deleteBlocked, 'sec4: SecurityAuditLog is append-only (DELETE blocked by trigger)') && ok
+
+  await prisma.user.deleteMany({ where: { id: u.id } })
+  return ok
+}
+
+async function runInvariantDemo(): Promise<boolean> {
+  let ok = true
+  log('[selftest] --- M2 (DB invariant integrity) demonstrations ---')
+  const prisma = getPrisma()
+
+  // The whole DB must be internally consistent after every flow above.
+  const result = await integrityService.verifyInvariants()
+  ok = assert(result.ok, `m2: verifyInvariants clean (${result.violations.length} violations)`) && ok
+  if (!result.ok) for (const v of result.violations.slice(0, 5)) log(`[selftest]   violation: ${v}`)
+
+  // The negative-quantity trigger must reject a direct bad write.
+  const p = await prisma.product.findFirst({ where: { batches: { some: {} } }, include: { batches: true } })
+  if (p && p.batches[0]) {
+    let blocked = false
+    try {
+      await prisma.batch.update({ where: { id: p.batches[0].id }, data: { quantity: -1 } })
+    } catch { blocked = true }
+    ok = assert(blocked, 'm2: negative Batch.quantity blocked by trigger') && ok
+  }
+  return ok
+}
+
 export async function runSelfTest(): Promise<void> {
  try {
   // C1 defense-in-depth: this suite creates AND deletes rows (including append-only audit/
@@ -881,6 +938,13 @@ export async function runSelfTest(): Promise<void> {
 
   // H2 RBAC session revalidation (disabled/demoted mid-session loses access immediately).
   ok = (await runH2Demo()) && ok
+
+  // SEC-4 security event log (append-only auth/user/backup/settings trail).
+  ok = (await runSecurityEventDemo()) && ok
+
+  // M2 DB invariant integrity (verifyInvariants + trigger enforcement), run last so it sees
+  // the end-state of every flow above.
+  ok = (await runInvariantDemo()) && ok
 
   log(`[selftest] ${ok ? 'ALL PASSED ✅' : 'SOME FAILED ❌'}`)
  } catch (err) {

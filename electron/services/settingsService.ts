@@ -3,7 +3,8 @@ import { getPrisma } from '../db/client'
 import type { Tx } from '../db/client'
 import { toSettingsDTO } from '../repositories/mappers'
 import { settingsInputSchema } from './validation'
-import { requireAdmin } from './authService'
+import { requireAdmin, getCurrentUser } from './authService'
+import { securityEventService } from './securityEventService'
 
 const SINGLETON = 'singleton'
 
@@ -28,6 +29,13 @@ export const settingsService = {
     const row = await prisma.settings.update({
       where: { id: SINGLETON },
       data
+    })
+    const actor = getCurrentUser()
+    await securityEventService.record({
+      action: 'SETTINGS_CHANGED',
+      userId: actor?.id ?? null,
+      username: actor?.username ?? '',
+      detail: `fields=${Object.keys(data).join(',')}`
     })
     return toSettingsDTO(row)
   }

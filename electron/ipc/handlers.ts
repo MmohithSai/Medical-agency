@@ -16,6 +16,7 @@ import { missedSaleService } from '../services/missedSaleService'
 import { reportService } from '../services/reportService'
 import { backupService } from '../services/backupService'
 import { userService } from '../services/userService'
+import { securityEventService } from '../services/securityEventService'
 import { importService } from '../services/importService'
 import { batchHistoryService } from '../services/batchHistoryService'
 import { productService } from '../services/productService'
@@ -168,6 +169,9 @@ export function registerHandlers(): void {
   handle('user:create', (input) => userService.create(input))
   handle('user:update', ({ id, ...input }) => userService.update(id, input))
   handle('user:resetPassword', ({ id, ...input }) => userService.resetPassword(id, input))
+
+  // --- Security event log (SEC-4, admin-only, read-only) ---
+  handle('security:list', (q) => securityEventService.list(q?.limit))
 
   // --- Data import (admin-only) ---
   handle('import:template', ({ kind }) => importService.template(kind))

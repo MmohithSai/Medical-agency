@@ -5,6 +5,7 @@ import { call } from '../../lib/api'
 import { exportRegister } from '../../lib/registerExport'
 import { useToast } from '../../lib/toast'
 import { Page } from '../../components/AppShell'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-IN')
 const todayStr = () => new Date().toISOString().slice(0, 10)
@@ -48,6 +49,7 @@ export function CashRegisterPage() {
   const [actual, setActual] = useState(0)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState<'close' | 'reopen' | null>(null)
 
   const [month, setMonth] = useState(thisMonth())
   const [history, setHistory] = useState<CashRegisterReport | null>(null)
@@ -89,7 +91,7 @@ export function CashRegisterPage() {
   }
 
   async function closeDay() {
-    if (!window.confirm('Close this day? The row will be locked. Cash sales & expenses are frozen as a snapshot.')) return
+    setConfirm(null)
     setBusy(true)
     try {
       await call('cash:save', { date, openingCash: opening, otherInflow: otherIn, otherOutflow: otherOut, actualClosing: actual, notes })
@@ -101,7 +103,7 @@ export function CashRegisterPage() {
   }
 
   async function reopen() {
-    if (!window.confirm('Reopen this day? A stamped correction note will be appended (append-only trail).')) return
+    setConfirm(null)
     setBusy(true)
     try {
       await call('cash:reopen', { date })
@@ -191,10 +193,10 @@ export function CashRegisterPage() {
 
         <div className="flex justify-end gap-2 mt-4">
           {closed
-            ? <button className="btn btn-secondary" onClick={reopen} disabled={busy}>Reopen day</button>
+            ? <button className="btn btn-secondary" onClick={() => setConfirm('reopen')} disabled={busy}>Reopen day</button>
             : <>
                 <button className="btn btn-secondary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-                <button className="btn btn-primary" onClick={closeDay} disabled={busy}>Close day</button>
+                <button className="btn btn-primary" onClick={() => setConfirm('close')} disabled={busy}>Close day</button>
               </>}
         </div>
       </div>
@@ -238,6 +240,25 @@ export function CashRegisterPage() {
         </table>
       </div>
       <p className="text-[11px] text-[var(--color-mute)] mt-3">Cash sales = cash received on CASH-mode invoices that day. Cash expenses = CASH-mode expenses that day. Closing freezes both as a snapshot; reopening appends a stamped correction note.</p>
+      <ConfirmDialog
+        open={confirm === 'close'}
+        title="Close cash day"
+        message="Close this day? The row will be locked and cash sales & expenses are frozen as a snapshot."
+        confirmLabel="Close day"
+        danger
+        busy={busy}
+        onConfirm={closeDay}
+        onCancel={() => setConfirm(null)}
+      />
+      <ConfirmDialog
+        open={confirm === 'reopen'}
+        title="Reopen cash day"
+        message="Reopen this day? A stamped correction note will be appended (append-only trail)."
+        confirmLabel="Reopen day"
+        busy={busy}
+        onConfirm={reopen}
+        onCancel={() => setConfirm(null)}
+      />
     </Page>
   )
 }

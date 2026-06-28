@@ -26,6 +26,7 @@ import { ReportsPage } from './features/reports/ReportsPage'
 import { BackupPage } from './features/backup/BackupPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { UsersPage } from './features/users/UsersPage'
+import { SecurityLogPage } from './features/security/SecurityLogPage'
 import { ImportPage } from './features/import/ImportPage'
 import { BatchHistoryPage } from './features/inventory/BatchHistoryPage'
 
@@ -82,6 +83,7 @@ function AuthenticatedApp() {
             <Route path="reports" element={<ReportsPage />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="users" element={<UsersPage />} />
+            <Route path="security-log" element={<SecurityLogPage />} />
             <Route path="backup" element={<BackupPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>

@@ -15,6 +15,7 @@ import type {
   InvoiceDTO,
   SaleInput,
   AuditLogDTO,
+  SecurityEventDTO,
   UserDTO,
   DashboardSummary,
   RegisterExportRequest,
@@ -227,6 +228,9 @@ export interface IpcContract {
   'user:create': { params: UserCreateInput; result: UserDTO }
   'user:update': { params: { id: string } & UserUpdateInput; result: UserDTO }
   'user:resetPassword': { params: { id: string } & ResetPasswordInput; result: true }
+
+  // --- Security event log (SEC-4, admin-only, read-only) ---
+  'security:list': { params: { limit?: number } | void; result: SecurityEventDTO[] }
 
   // --- Data import (M16.3, admin-only) ---
   'import:template': { params: { kind: ImportKind }; result: { path: string } | null }

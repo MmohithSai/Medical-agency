@@ -8,6 +8,7 @@ import { requireAdmin } from './authService'
 import { dateRangeFromInput } from '../lib/dateRange'
 import { round2 } from '@shared/money'
 import { ConflictError, InventoryError, NotFoundError } from '../lib/errors'
+import { findUnreversibleLine, type ReversalLineContext } from '../lib/purchaseReversal'
 
 type PurchaseWithRels = NonNullable<Awaited<ReturnType<typeof loadPurchase>>>
 
@@ -169,7 +170,7 @@ export const purchaseService = {
       if (!purchase) throw new NotFoundError('Purchase not found')
       if (purchase.status === 'DELETED') throw new ConflictError('Purchase already deleted')
 
-      // Pre-check: reversing must not drive any batch negative (i.e. stock already sold).
+      // Pre-check 1: reversing must not drive any batch negative (i.e. stock already sold).
       for (const line of purchase.lineItems) {
         if (!line.batchId) continue
         const batch = await tx.batch.findUnique({ where: { id: line.batchId } })
@@ -179,6 +180,35 @@ export const purchaseService = {
             `Cannot delete: batch ${line.batchNumber} only has ${batch.quantity} left but this purchase added ${line.quantity} (some already sold).`
           )
         }
+      }
+
+      // Pre-check 2 (H4): a shared lot with outbound movement after this purchase can't be
+      // reversed provenance-safely — we can't prove which purchase's units were consumed.
+      const contexts: ReversalLineContext[] = []
+      for (const line of purchase.lineItems) {
+        if (!line.batchId) continue
+        const otherPurchaseLines = await tx.purchaseLineItem.count({
+          where: { batchId: line.batchId, purchaseId: { not: purchase.id } }
+        })
+        const outboundAfter = await tx.inventoryAuditLog.count({
+          where: {
+            batchId: line.batchId,
+            quantityDelta: { lt: 0 },
+            action: { not: 'PURCHASE_DELETED' }, // exclude other reversals; count real outbound
+            date: { gt: purchase.createdAt }
+          }
+        })
+        contexts.push({
+          batchNumber: line.batchNumber,
+          sharedBatch: otherPurchaseLines > 0,
+          outboundAfterPurchase: outboundAfter > 0
+        })
+      }
+      const blocking = findUnreversibleLine(contexts)
+      if (blocking) {
+        throw new ConflictError(
+          `Cannot delete: batch ${blocking.batchNumber} is a shared lot (fed by other purchases) with sales/returns after this purchase, so the exact units cannot be reversed safely. Adjust stock manually instead.`
+        )
       }
 
       for (const line of purchase.lineItems) {

@@ -6,6 +6,7 @@ import { call } from '../../lib/api'
 import { exportRegister } from '../../lib/registerExport'
 import { useToast } from '../../lib/toast'
 import { Page } from '../../components/AppShell'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { ExpenseModal, CATEGORY_LABEL } from './ExpenseModal'
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-IN')
@@ -40,6 +41,8 @@ export function ExpensesPage() {
   const [suggestions, setSuggestions] = useState<ExpenseDTO[]>([])
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<ExpenseDTO | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<ExpenseDTO | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const load = useCallback(async () => {
     const range = monthRange(month)
@@ -87,13 +90,16 @@ export function ExpensesPage() {
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed to add') }
   }
 
-  async function remove(e: ExpenseDTO) {
-    if (!window.confirm(`Delete this ${CATEGORY_LABEL[e.category]} expense of ${formatINR(e.amount)}?`)) return
+  async function confirmDelete() {
+    if (!pendingDelete) return
+    setDeleting(true)
     try {
-      await call('expense:delete', { id: e.id })
+      await call('expense:delete', { id: pendingDelete.id })
       toast.success('Expense deleted')
+      setPendingDelete(null)
       load()
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Failed to delete') }
+    finally { setDeleting(false) }
   }
 
   async function doExport(format: 'pdf' | 'csv') {
@@ -198,7 +204,7 @@ export function ExpensesPage() {
                 <td className="td text-right font-medium">{formatINR(r.amount)}</td>
                 <td className="td text-right whitespace-nowrap">
                   <button className="text-[12px] text-[var(--color-mute)] hover:text-[var(--color-ink)] mr-3" onClick={() => { setEditing(r); setModalOpen(true) }}>Edit</button>
-                  <button className="text-[12px] text-[var(--color-error)] hover:underline" onClick={() => remove(r)}>Delete</button>
+                  <button className="text-[12px] text-[var(--color-error)] hover:underline" onClick={() => setPendingDelete(r)}>Delete</button>
                 </td>
               </tr>
             ))}
@@ -207,6 +213,16 @@ export function ExpensesPage() {
       </div>
 
       <ExpenseModal open={modalOpen} editing={editing} onClose={() => setModalOpen(false)} onDone={() => { setModalOpen(false); load() }} />
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title="Delete expense"
+        message={pendingDelete ? `Delete this ${CATEGORY_LABEL[pendingDelete.category]} expense of ${formatINR(pendingDelete.amount)}? This cannot be undone.` : ''}
+        confirmLabel="Delete"
+        danger
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </Page>
   )
 }

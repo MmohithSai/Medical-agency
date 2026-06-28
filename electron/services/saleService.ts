@@ -3,7 +3,7 @@ import type { InvoiceStatus, PaymentMode, UnitType } from '@shared/enums'
 import { getPrisma } from '../db/client'
 import type { Prisma as PrismaClientType, Tx } from '../db/client'
 import { recomputeProductStock, writeAudit } from './stockCore'
-import { computeLineTax, isInterState } from './gst'
+import { computeLineTax, resolveJurisdiction } from './gst'
 import { allocateFefo } from './fefo'
 import { ensureSettings } from './settingsService'
 import { saleInputSchema } from './validation'
@@ -79,7 +79,8 @@ async function planSale(client: Client, input: SaleInput): Promise<SalePlan> {
   const customer = await client.customer.findUnique({ where: { id: data.customerId } })
   if (!customer) throw new NotFoundError('Customer not found')
   const settings = await ensureSettings(client as Tx)
-  const interState = isInterState(settings.stateCode, customer.stateCode)
+  // M1: resolve jurisdiction safely (derives from GSTIN; blocks a registered customer with no state).
+  const interState = resolveJurisdiction(settings.stateCode, customer.stateCode, customer.gstNumber).isInterState
 
   const lines: PlannedLine[] = []
 

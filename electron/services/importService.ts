@@ -1,5 +1,5 @@
 import { app, dialog } from 'electron'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   ImportKind,
@@ -12,6 +12,7 @@ import { getPrisma } from '../db/client'
 import { requireAdmin } from './authService'
 import { round2 } from '@shared/money'
 import { ValidationError } from '../lib/errors'
+import { assertImportFileSize, assertImportRowCount } from '../lib/importLimits'
 
 // ---------------------------------------------------------------------------
 // Offline CSV parser (RFC-4180-ish). No dependency: Excel users "Save As CSV".
@@ -157,7 +158,10 @@ async function existingKeys(kind: ImportKind): Promise<Set<string>> {
 /** Core parse + validate, shared by preview and commit. */
 async function buildPreview(kind: ImportKind, content: string): Promise<ImportPreview> {
   const schema = SCHEMAS[kind]
+  // M3: bound size + row count (content may arrive directly over IPC, not just via pickFile).
+  assertImportFileSize(Buffer.byteLength(content, 'utf8'))
   const matrix = parseCsv(content)
+  assertImportRowCount(Math.max(0, matrix.length - 1)) // exclude the header row
   const columns = schema.fields.map((f) => f.header)
 
   if (matrix.length === 0) {
@@ -267,6 +271,8 @@ export const importService = {
     })
     if (res.canceled || res.filePaths.length === 0) return null
     const path = res.filePaths[0]
+    // M3: reject oversized files before reading them fully into memory.
+    assertImportFileSize(statSync(path).size)
     return { name: path.split(/[\\/]/).pop() ?? 'import.csv', content: readFileSync(path, 'utf8') }
   },
 

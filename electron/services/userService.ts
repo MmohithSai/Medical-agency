@@ -3,8 +3,15 @@ import type { UserDTO, UserCreateInput, UserUpdateInput, ResetPasswordInput } fr
 import { getPrisma } from '../db/client'
 import { toUserDTO } from '../repositories/mappers'
 import { userCreateSchema, userUpdateSchema, resetPasswordSchema } from './validation'
-import { requireAdmin, getCurrentUserId } from './authService'
+import { requireAdmin, getCurrentUserId, getCurrentUser } from './authService'
 import { ConflictError, NotFoundError, ValidationError } from '../lib/errors'
+import { securityEventService } from './securityEventService'
+
+/** Actor (admin) identity for the security event log. */
+function actor(): { userId: string | null; username: string } {
+  const u = getCurrentUser()
+  return { userId: u?.id ?? null, username: u?.username ?? '' }
+}
 
 const BCRYPT_ROUNDS = 10
 
@@ -45,6 +52,7 @@ export const userService = {
         isActive: true
       }
     })
+    await securityEventService.record({ action: 'USER_CREATED', ...actor(), detail: `target=${row.username} role=${row.role}` })
     return toUserDTO(row)
   },
 
@@ -81,6 +89,21 @@ export const userService = {
         ...(data.mustChangePassword !== undefined ? { mustChangePassword: data.mustChangePassword } : {})
       }
     })
+
+    // SEC-4: record meaningful account-state transitions for forensics.
+    const a = actor()
+    if (data.isActive === false && user.isActive) {
+      await securityEventService.record({ action: 'USER_DISABLED', ...a, detail: `target=${user.username}` })
+    } else if (data.isActive === true && !user.isActive) {
+      await securityEventService.record({ action: 'USER_ENABLED', ...a, detail: `target=${user.username}` })
+    }
+    if (data.role !== undefined && data.role !== user.role) {
+      await securityEventService.record({
+        action: 'USER_ROLE_CHANGED',
+        ...a,
+        detail: `target=${user.username} ${user.role}->${data.role}`
+      })
+    }
     return toUserDTO(row)
   },
 
@@ -97,6 +120,7 @@ export const userService = {
         mustChangePassword: data.mustChangePassword
       }
     })
+    await securityEventService.record({ action: 'USER_PASSWORD_RESET', ...actor(), detail: `target=${user.username}` })
     return true
   }
 }
